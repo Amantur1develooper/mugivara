@@ -54,6 +54,7 @@
         <div class="fc-row-main">
           <div class="fc-row-name">{{ m.full_name }}</div>
           <div class="fc-row-sub">
+            {% if not m.is_active %}<span class="fc-chip">скрыт</span>{% endif %}
             {% if m.state == 'active' %}<span class="fc-chip ok">абонемент активен</span>
             {% elif m.state == 'frozen' %}<span class="fc-chip cold">заморожен</span>
             {% else %}<span class="fc-chip bad">нет абонемента</span>{% endif %}
@@ -75,6 +76,15 @@
         </div>
         <div class="fc-row-right">
           {% if m.ms and m.ms.end_date %}до {{ m.ms.end_date|date:"d.m" }}{% endif %}
+          {% if can_money %}
+            {% comment %}
+              Крестик внутри строки-ссылки: нажатие по нему не должно
+              открывать карточку, этим занимается скрипт в конце страницы.
+            {% endcomment %}
+            <button class="mem-del" type="button" title="Убрать клиента"
+                    data-del-member="{% url 'fitness_dash:member_delete' club.id m.id %}"
+                    data-name="{{ m.full_name }}">🗑</button>
+          {% endif %}
         </div>
       </a>
     {% empty %}
@@ -179,4 +189,63 @@
 {% endif %}
 
 {% if can_money %}{% include "fitness/dash/_pass_panel.html" %}{% endif %}
+<dialog class="fc-dlg" id="memDel">
+  <div class="fc-dlg-box">
+    <div class="fc-dlg-t">Убрать клиента?</div>
+    <p class="fc-dlg-txt" id="memDelText"></p>
+    <form method="post" id="memDelForm">
+      {% csrf_token %}
+      <div class="fc-dlg-row">
+        <button class="fc-btn ghost small" type="button" data-dlg-close>Отмена</button>
+        <button class="fc-btn small danger" type="submit">Убрать</button>
+      </div>
+    </form>
+  </div>
+</dialog>
+
+<style>
+  .mem-del { border: 0; background: transparent; cursor: pointer; font-size: 15px;
+             padding: 4px 6px; border-radius: 8px; opacity: .35; line-height: 1; }
+  .mem-del:hover { opacity: 1; background: rgba(220,38,38,.1); }
+  .fc-dlg { border: 0; padding: 0; background: transparent; max-width: 400px; width: 92vw; }
+  .fc-dlg::backdrop { background: rgba(15, 23, 42, .5); }
+  .fc-dlg-box { background: var(--bg); color: var(--text);
+                border: 1px solid var(--border); border-radius: 16px; padding: 20px; }
+  .fc-dlg-t { font-size: 16px; font-weight: 800; margin-bottom: 8px; }
+  .fc-dlg-txt { font-size: 13px; line-height: 1.55; color: var(--text2); margin: 0; }
+  .fc-dlg-row { display: flex; gap: 9px; justify-content: flex-end; margin-top: 18px; }
+  .fc-btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .fc-btn.danger:hover { background: #b91c1c; border-color: #b91c1c; }
+</style>
+
+<script>
+(function () {
+  // Удаление клиента прямо из списка. Строка — ссылка на карточку,
+  // поэтому нажатие по корзине останавливаем, иначе вместо окна
+  // откроется сам клиент.
+  const dlg = document.getElementById('memDel');
+  const form = document.getElementById('memDelForm');
+  const text = document.getElementById('memDelText');
+  if (!dlg || !form) return;
+
+  document.addEventListener('click', function (e) {
+    const btn = e.target.closest('[data-del-member]');
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!dlg.showModal) { form.action = btn.dataset.delMember; form.submit(); return; }
+    form.action = btn.dataset.delMember;
+    text.textContent = '«' + btn.dataset.name + '» пропадёт из списка вместе '
+      + 'со своими посещениями и записями. Если за ним есть абонемент, платёж '
+      + 'или занятие в долг, карточка не удалится, а скроется — деньги и '
+      + 'история клуба останутся целыми.';
+    dlg.showModal();
+  }, true);
+
+  dlg.addEventListener('click', function (e) {
+    if (e.target.hasAttribute('data-dlg-close') || e.target === dlg) dlg.close();
+  });
+})();
+</script>
+
 {% endblock %}

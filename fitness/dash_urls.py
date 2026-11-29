@@ -19,6 +19,8 @@ urlpatterns = [
     path("<int:club_id>/members/new/", v.member_save, name="member_new"),
     path("<int:club_id>/members/<int:member_id>/", v.member_detail, name="member_detail"),
     path("<int:club_id>/members/<int:member_id>/save/", v.member_save, name="member_save"),
+    path("<int:club_id>/members/<int:member_id>/delete/", v.member_delete,
+         name="member_delete"),
     path("<int:club_id>/members/<int:member_id>/sell/", v.membership_sell, name="membership_sell"),
     path("<int:club_id>/membership/<int:membership_id>/action/", v.membership_action,
          name="membership_action"),

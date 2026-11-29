@@ -392,6 +392,11 @@ def _members_queryset(request, club, staff):
     if q:
         rows = rows.filter(Q(full_name__icontains=q) | Q(phone__icontains=q)
                            | Q(card_id__icontains=q))
+    else:
+        # Скрытых в списке не показываем: их убрали как раз для того,
+        # чтобы не мешались. Но по поиску они находятся — человек мог
+        # вернуться, и его карточку с историей надо уметь достать.
+        rows = rows.filter(is_active=True)
 
     # Тренеру по умолчанию показываем его клиентов: в списке всего зала он
     # своих не найдёт. Но когда он ищет по имени или телефону, отдаём любого
@@ -515,6 +520,67 @@ def member_detail(request, club, staff, member_id):
     if can_see_money(staff):
         data["payments"] = member.payments.order_by("-id")[:30]
     return render(request, "fitness/dash/member_detail.html", data)
+
+
+@login_required(login_url=LOGIN_URL)
+@require(ADMIN, CASHIER)
+@require_POST
+def member_delete(request, club, staff, member_id):
+    """Убирает клиента из списка.
+
+    Карточку заводят на ресепшене на ходу и ошибаются: не того выбрали,
+    задвоили, перепутали имя. Такую пустую запись надо убрать совсем —
+    она мусорит в поиске и в списке.
+
+    Но у клиента, который уже ходил или платил, за карточкой стоит
+    история: абонементы, посещения, долги. Удаление утащило бы их за
+    собой — вместе с выручкой в отчётах. Поэтому такого клиента не
+    удаляем, а скрываем: из списка пропадает, история цела.
+    """
+    member = get_object_or_404(Member, id=member_id, club=club)
+    name = member.full_name
+
+    # Карточку держат деньги: проданный абонемент, принятый платёж,
+    # занятие в долг. Это история клуба, и терять её нельзя — такого
+    # клиента скрываем, а не удаляем.
+    money = []
+    if member.memberships.exists():
+        money.append("абонементы")
+    if member.payments.exists():
+        money.append("платежи")
+    if member.owed_visits.filter(is_settled=False).exists():
+        money.append("занятия в долг")
+
+    if money:
+        member.is_active = False
+        member.save(update_fields=["is_active", "updated_at"])
+        messages.info(request, f"«{name}» скрыт из списка: за ним {', '.join(money)} — "
+                               f"их нельзя терять. История сохранена, "
+                               f"поиском карточка найдётся.")
+        return redirect("fitness_dash:members", club_id=club.id)
+
+    # Денег за человеком нет — удаляем. Вместе с ним убираем его следы:
+    # приходы в зал и записи. Ссылки на клиента там обнуляемые, и после
+    # удаления остались бы «ничьи» посещения — они продолжали бы падать
+    # в отчёт клуба, хотя человека уже нет.
+    traces = []
+    n = member.visits.count()
+    if n:
+        member.visits.all().delete()
+        traces.append(f"посещений {n}")
+    n = member.class_bookings.count()
+    if n:
+        member.class_bookings.all().delete()
+        traces.append(f"записей на занятия {n}")
+    n = member.bookings.count()
+    if n:
+        member.bookings.all().delete()
+        traces.append(f"записей к тренеру {n}")
+
+    member.delete()
+    tail = f" (убрано: {', '.join(traces)})" if traces else ""
+    messages.success(request, f"«{name}» удалён{tail}")
+    return redirect("fitness_dash:members", club_id=club.id)
 
 
 @login_required(login_url=LOGIN_URL)
