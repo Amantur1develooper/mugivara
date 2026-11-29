@@ -147,7 +147,9 @@
       </div>
       {% if is_delivery %}
       <div class="flex justify-between text-sm text-stone-600 mt-2">
-        <span>{% trans "Доставка" %}</span><span>{{ delivery_fee }} {% trans "сом" %}</span>
+        <span>{% trans "Доставка" %}</span><span>
+          {% if branch.delivery_fee_negotiable %}{% trans "договорная" %}
+          {% else %}{{ delivery_fee }} {% trans "сом" %}{% endif %}</span>
       </div>
       {% endif %}
       <div class="flex justify-between text-lg font-extrabold mt-3">

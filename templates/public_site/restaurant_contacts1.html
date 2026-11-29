@@ -622,7 +622,9 @@
         <div class="rc-branch-info-row">
           {% if b.delivery_enabled %}
             <span class="rc-info-chip delivery">🚚 Доставка</span>
-            {% if b.delivery_fee %}
+            {% if b.delivery_fee_negotiable %}
+              <span class="rc-info-chip">цена договорная</span>
+            {% elif b.delivery_fee %}
               <span class="rc-info-chip">{{ b.delivery_fee|floatformat:"0" }} сом</span>
             {% endif %}
           {% else %}

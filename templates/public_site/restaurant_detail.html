@@ -423,7 +423,16 @@
         {% endif %}
         <div class="bc-chips">
           {% if b.delivery_enabled %}
-            <span class="bc-chip delivery">🚚 {% trans "Доставка" %} · {{ b.delivery_fee|floatformat:"0" }} {% trans "сом" %}</span>
+            {% if b.delivery_fee_negotiable %}
+              {% comment %}
+                Цену доставки называют по адресу, заранее её нет. Раньше
+                в плашке стоял ноль — выглядело как «доставка бесплатно»,
+                и гость удивлялся счёту курьера.
+              {% endcomment %}
+              <span class="bc-chip delivery">🚚 {% trans "Доставка" %} · {% trans "цена договорная" %}</span>
+            {% else %}
+              <span class="bc-chip delivery">🚚 {% trans "Доставка" %} · {{ b.delivery_fee|floatformat:"0" }} {% trans "сом" %}</span>
+            {% endif %}
             {% if b.min_order_amount %}
               <span class="bc-chip">{% trans "Мин." %} {{ b.min_order_amount|floatformat:"0" }} {% trans "сом" %}</span>
             {% endif %}
