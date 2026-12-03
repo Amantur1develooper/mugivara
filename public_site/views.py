@@ -6,6 +6,7 @@ from catalog.models import (BranchCategory, BranchCategoryItem, BranchItem,
 from django.utils.translation import get_language
 from integrations.tasks import notify_new_order
 from decimal import Decimal
+from django.urls import reverse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.template.loader import get_template
 from django.template import TemplateDoesNotExist
@@ -533,12 +534,35 @@ def restaurants_list(request):
         "open_now":    open_now,
         "total":       len(cards),
     })
+def _restaurant_reviews(restaurant, branches):
+    """Отзывы всего заведения: со всех его филиалов, свежие сверху.
+
+    Отзыв в базе привязан к филиалу — так заведение понимает, к какой
+    точке претензия. Но гость выбирает кафе целиком, и ему важны отзывы
+    о кафе, а не о конкретном адресе, поэтому здесь их сводим вместе.
+    """
+    from core.models import Review
+
+    rows = list(Review.objects
+                .filter(branch__in=branches, is_published=True)
+                .select_related("branch")
+                .order_by("-created_at")[:30])
+    return rows
+
+
 def restaurant_detail(request, slug):
     restaurant = get_object_or_404(Restaurant, slug=slug, is_active=True)
-    branches = restaurant.branches.filter(is_active=True).order_by("name_ru")
+    branches = list(restaurant.branches.filter(is_active=True).order_by("name_ru"))
     is_open = any(b.is_open_now() for b in branches)
+    reviews = _restaurant_reviews(restaurant, branches)
     return render(request, "public_site/restaurant_detail.html", {
         "restaurant": restaurant, "branches": branches, "is_open": is_open,
+        "reviews": reviews, "reviews_count": len(reviews),
+        # Куда отправлять новый отзыв и за какую точку: у сети филиалов
+        # несколько, и гостю надо дать выбрать, где он был.
+        "review_action": reverse("public_site:review_create_restaurant",
+                                 args=[restaurant.slug]),
+        "review_branches": branches,
     })
 
 
@@ -644,6 +668,50 @@ def review_create(request, branch_id, order_id=None):
     if order_id:
         return redirect("public_site:checkout_success", branch_id=branch.id, order_id=order_id)
     return redirect("public_site:branch_menu", branch_id=branch.id)
+
+
+@require_POST
+def review_create_restaurant(request, slug):
+    """Отзыв со страницы заведения: гость сам указывает, в каком филиале был.
+
+    Отдельно от review_create, потому что там филиал стоит в адресе, а
+    здесь его выбирают в форме — и проверить, что он действительно
+    принадлежит этому заведению, надо на сервере.
+    """
+    from core.models import Review
+
+    restaurant = get_object_or_404(Restaurant, slug=slug, is_active=True)
+    branches = list(restaurant.branches.filter(is_active=True).order_by("name_ru"))
+    back = reverse("public_site:restaurant_detail", args=[restaurant.slug]) + "#bm-reviews"
+    if (request.POST.get("back") or "") == "contacts":
+        back = reverse("public_site:restaurant_contacts", args=[restaurant.slug]) + "#bm-reviews"
+
+    if not branches:
+        messages.error(request, "У заведения нет активных филиалов")
+        return redirect(back)
+
+    raw = (request.POST.get("branch") or "").strip()
+    branch = next((b for b in branches if str(b.id) == raw), None)
+    # Филиал один — выбирать нечего, подставляем его сами.
+    if branch is None and len(branches) == 1:
+        branch = branches[0]
+    if branch is None:
+        messages.error(request, "Выберите филиал, в котором вы были")
+        return redirect(back)
+
+    text = (request.POST.get("text") or "").strip()
+    if not text:
+        messages.error(request, "Напишите пару слов — пустой отзыв отправить не получится")
+        return redirect(back)
+
+    Review.objects.create(
+        branch=branch,
+        nickname=(request.POST.get("nickname") or "").strip()[:60],
+        phone=(request.POST.get("phone") or "").strip()[:50],
+        text=text[:4000],
+    )
+    messages.success(request, "Спасибо! Отзыв опубликован.")
+    return redirect(back)
 
 
 def _build_branch_menu_context(request, branch):
@@ -1428,13 +1496,19 @@ from core.models import Restaurant
 
 def restaurant_contacts(request, slug: str):
     restaurant = get_object_or_404(Restaurant, slug=slug, is_active=True)
-    branches = restaurant.branches.filter(is_active=True).order_by("name_ru")
+    branches = list(restaurant.branches.filter(is_active=True).order_by("name_ru"))
     is_open = any(b.is_open_now() for b in branches)
 
+    reviews = _restaurant_reviews(restaurant, branches)
     return render(request, "public_site/restaurant_contacts.html", {
         "restaurant": restaurant,
         "branches": branches,
         "is_open": is_open,
+        "reviews": reviews,
+        "reviews_count": len(reviews),
+        "review_action": reverse("public_site:review_create_restaurant",
+                                 args=[restaurant.slug]),
+        "review_branches": branches,
     })
 
 from django.shortcuts import render, get_object_or_404

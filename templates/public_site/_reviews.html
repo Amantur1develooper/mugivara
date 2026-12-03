@@ -30,6 +30,7 @@
   .bm-rv-who{ font-weight:800; font-size:13.5px; }
   .bm-rv-date{ font-size:11.5px; color:var(--muted); }
   .bm-rv-text{ font-size:13.5px; line-height:1.55; margin-top:7px; word-break:break-word; }
+  .bm-rv-branch{ font-size:11.5px; color:var(--muted); margin-top:4px; }
   .bm-rv-reply{
     margin-top:11px; padding:10px 12px; border-radius:12px;
     background:rgba(255,77,28,.06); border:1px solid rgba(255,77,28,.16);
@@ -83,6 +84,14 @@
         <span class="bm-rv-who">{{ rv.author }}</span>
         <span class="bm-rv-date">{{ rv.created_at|date:"d.m.Y" }}</span>
       </div>
+      {% comment %}
+        На странице заведения отзывы собраны со всех точек — без подписи
+        непонятно, о какой из них речь. В меню одного филиала подпись не
+        нужна и не выводится.
+      {% endcomment %}
+      {% if review_branches|length > 1 %}
+        <div class="bm-rv-branch">{{ rv.branch.name_ru }}</div>
+      {% endif %}
       <div class="bm-rv-text">{{ rv.text|linebreaksbr }}</div>
       {% if rv.reply %}
       <div class="bm-rv-reply">
@@ -97,12 +106,22 @@
   <div class="bm-rv-empty">{% trans "Отзывов пока нет — будьте первым." %}</div>
   {% endif %}
 
-  <form class="bm-rv-form" method="post" action="{% url 'public_site:review_create' branch.id %}">
+  <form class="bm-rv-form" method="post"
+        action="{% if review_action %}{{ review_action }}{% else %}{% url 'public_site:review_create' branch.id %}{% endif %}">
     {% csrf_token %}
+    {% if review_back %}<input type="hidden" name="back" value="{{ review_back }}">{% endif %}
     <div class="bm-rv-form-title">{% trans "Написать отзыв" %}</div>
     <div class="bm-rv-form-note">
       {% trans "Телефон увидит только заведение — он нужен для обратной связи и на сайте не показывается." %}
     </div>
+    {% if review_branches|length > 1 %}
+    <select class="bm-rv-input" name="branch" required style="margin-bottom:10px">
+      <option value="">{% trans "В каком филиале вы были?" %}</option>
+      {% for b in review_branches %}
+        <option value="{{ b.id }}">{{ b.name_ru }}{% if b.address %} — {{ b.address }}{% endif %}</option>
+      {% endfor %}
+    </select>
+    {% endif %}
     <div class="bm-rv-row">
       <input class="bm-rv-input" name="nickname" maxlength="60" placeholder="{% trans 'Имя или ник' %}">
       <input class="bm-rv-input" name="phone" maxlength="50" inputmode="tel" placeholder="{% trans 'Телефон (не публикуется)' %}">

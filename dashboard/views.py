@@ -2283,6 +2283,9 @@ def pos(request, branch_id):
                 queryset=(
                     BranchCategoryItem.objects
                     .select_related("branch_item__item")
+                    # Размеры нужны плитке: касса показывает «от 450 сом» и
+                    # спрашивает размер, иначе в чеке не видно, что пробили.
+                    .prefetch_related("branch_item__sizes")
                     .filter(branch_item__is_available=True)
                     .order_by("sort_order")
                 ),
@@ -2460,14 +2463,30 @@ def pos_order_create(request, branch_id):
     prepared_items = []
     for it in items_data:
         try:
-            bi  = BranchItem.objects.select_related("item").get(
-                id=int(it["bi_id"]), branch=branch, is_available=True
-            )
+            bi  = (BranchItem.objects
+                   .select_related("item")
+                   .prefetch_related("sizes")
+                   .get(id=int(it["bi_id"]), branch=branch, is_available=True))
             qty = max(1, int(it.get("qty", 1)))
-            line = bi.price * qty
-            prepared_items.append({"bi": bi, "qty": qty, "line": line})
+
+            # Размер проверяем по базе, а не берём присланную цену: касса
+            # открыта в браузере, и подменить её ничего не стоит. Если у
+            # блюда размеры есть, а касса их не прислала (старая открытая
+            # вкладка) — считаем по размеру из настроек, иначе в чеке была
+            # бы цена блюда без размера.
+            size = None
+            raw_size = it.get("size_id")
+            if raw_size:
+                size = next((z for z in bi.size_list() if z.id == int(raw_size)), None)
+            if size is None:
+                size = bi.default_size()
+
+            unit = size.price if size else bi.price
+            line = unit * qty
+            prepared_items.append({"bi": bi, "qty": qty, "line": line,
+                                   "unit": unit, "size": size})
             total += line
-        except (BranchItem.DoesNotExist, ValueError, KeyError):
+        except (BranchItem.DoesNotExist, ValueError, KeyError, TypeError):
             continue
 
     # ── «Собери сам» с кассы ──
@@ -2503,8 +2522,11 @@ def pos_order_create(request, branch_id):
             for pit in prepared_items:
                 oi = OrderItem.objects.create(
                     order=order, item=pit["bi"].item,
-                    qty=pit["qty"], price_snapshot=pit["bi"].price,
-                    old_price_snapshot=pit["bi"].old_price if pit["bi"].is_on_promo else None,
+                    size_name=(pit["size"].name if pit["size"] else ""),
+                    size_factor=(pit["size"].tc_factor if pit["size"] else 1),
+                    qty=pit["qty"], price_snapshot=pit["unit"],
+                    old_price_snapshot=(pit["bi"].old_price
+                                        if pit["bi"].is_on_promo and not pit["size"] else None),
                     line_total=pit["line"],
                 )
                 new_oi_ids.append(oi.id)
@@ -2540,8 +2562,11 @@ def pos_order_create(request, branch_id):
             for pit in prepared_items:
                 OrderItem.objects.create(
                     order=order, item=pit["bi"].item,
-                    qty=pit["qty"], price_snapshot=pit["bi"].price,
-                    old_price_snapshot=pit["bi"].old_price if pit["bi"].is_on_promo else None,
+                    size_name=(pit["size"].name if pit["size"] else ""),
+                    size_factor=(pit["size"].tc_factor if pit["size"] else 1),
+                    qty=pit["qty"], price_snapshot=pit["unit"],
+                    old_price_snapshot=(pit["bi"].old_price
+                                        if pit["bi"].is_on_promo and not pit["size"] else None),
                     line_total=pit["line"],
                 )
                 bi = pit["bi"]
@@ -2605,7 +2630,9 @@ def pos_order_create(request, branch_id):
         try:
             from integrations.tasks import notify_extra_order
             new_items_tg = [
-                {"name": pit["bi"].item.name_ru, "qty": pit["qty"]}
+                {"name": (f'{pit["bi"].item.name_ru} ({pit["size"].name})'
+                          if pit["size"] else pit["bi"].item.name_ru),
+                 "qty": pit["qty"]}
                 for pit in prepared_items
             ]
             if new_items_tg:

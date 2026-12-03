@@ -10,6 +10,7 @@ from .views import (
     kp_index, kp_detail, kp_print,
     survey_page,
     review_create,
+    review_create_restaurant,
 )
 from reservations import views as r
 from public_site.views_table import (
@@ -91,6 +92,7 @@ urlpatterns = [
     path("r/<slug:slug>/about/", restaurant_about, name="restaurant_about"),
 path("b/<int:branch_id>/checkout/success/<int:order_id>/", checkout_success, name="checkout_success"),
 path("b/<int:branch_id>/review/", review_create, name="review_create"),
+    path("r/<slug:slug>/review/", review_create_restaurant, name="review_create_restaurant"),
 path("b/<int:branch_id>/review/<int:order_id>/", review_create, name="review_create_order"),
 
 

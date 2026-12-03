@@ -885,7 +885,7 @@
       {% with bi=bci.branch_item item=bci.branch_item.item %}
       {% if bi.is_available %}
       <div class="pos-item{% if bi.is_on_promo %} on-promo{% endif %}" data-cat="{{ bc.id }}"
-           onclick="addToCart({{ bi.id }}, '{{ item.name_ru|escapejs }}', {{ bi.price|floatformat:0 }})"
+           onclick="{% if bi.has_sizes %}openSizePicker({{ bi.id }}){% else %}addToCart({{ bi.id }}, '{{ item.name_ru|escapejs }}', {{ bi.price|floatformat:0 }}){% endif %}"
            title="{{ item.name_ru }}">
         <div class="pos-item-photo">
           {% if item.photo %}
@@ -894,10 +894,17 @@
           {% if bi.is_on_promo %}<div class="pos-item-promo-badge">🏷️ {{ bi.promo_badge_text }}</div>{% endif %}
         </div>
         <div class="pos-item-name">{{ item.name_ru }}</div>
+        {% if bi.has_sizes %}
+        <div class="pos-item-sizes">📐 {% for z in bi.size_list %}{{ z.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>
+        {% endif %}
         <div style="display:flex;align-items:center;justify-content:space-between;gap:4px">
           <div class="pos-item-price-row">
+            {% if bi.has_sizes %}
+            <div class="pos-item-price">{% if bi.size_list|length > 1 %}от {% endif %}{{ bi.price_from|floatformat:0 }} сом</div>
+            {% else %}
             <div class="pos-item-price">{{ bi.price|floatformat:0 }} сом</div>
             {% if bi.is_on_promo %}<div class="pos-item-price-old">{{ bi.old_price|floatformat:0 }}</div>{% endif %}
+            {% endif %}
           </div>
           {% if bi.stock is not None %}
           <div style="font-size:10px;font-weight:700;color:{% if bi.stock <= 3 %}#ff9500{% else %}var(--teal){% endif %};background:{% if bi.stock <= 3 %}rgba(255,149,0,.12){% else %}rgba(0,184,150,.10){% endif %};padding:2px 6px;border-radius:6px">{{ bi.stock }} шт</div>
@@ -1199,6 +1206,23 @@ const POS_CX = {
   },
   {% endfor %}
 };
+
+// Размеры блюд. Пробить «Пиццу» без размера нельзя: на кухне и в чеке
+// 30 см и 40 см должны отличаться, да и списание со склада у них разное.
+const POS_SIZES = {
+  {% for bc in categories %}{% for bci in bc.items_in_category.all %}
+  {% with bi=bci.branch_item %}{% if bi.is_available and bi.has_sizes %}
+  {{ bi.id }}: {
+    name: "{{ bi.item.name_ru|escapejs }}",
+    sizes: [
+      {% for z in bi.size_list %}
+      { id: {{ z.id }}, name: "{{ z.name|escapejs }}", price: {{ z.price|default_if_none:0 }} },
+      {% endfor %}
+    ]
+  },
+  {% endif %}{% endwith %}
+  {% endfor %}{% endfor %}
+};
 {% endlocalize %}
 let selectedType = "dine_in";
 {% if branch.pay_cash_enabled %}
@@ -1209,13 +1233,51 @@ let selectedPay = "online";
 let selectedPay = "cash";
 {% endif %}
 
-function addToCart(biId, name, price) {
-  if (cart[biId]) {
-    cart[biId].qty++;
+function addToCart(biId, name, price, size) {
+  // Один и тот же блюдо в двух размерах — две строки в заказе, поэтому
+  // размер входит в ключ корзины.
+  const key = size ? `${biId}:${size.id}` : String(biId);
+  if (cart[key]) {
+    cart[key].qty++;
   } else {
-    cart[biId] = { name, price, qty: 1 };
+    cart[key] = {
+      biId, name, price, qty: 1,
+      sizeId: size ? size.id : null,
+      detail: size ? `📐 ${size.name}` : "",
+    };
   }
   renderCart();
+}
+
+// ── Размер блюда на кассе ──────────────────────────────────────────────────
+function openSizePicker(biId) {
+  const d = POS_SIZES[biId];
+  if (!d || !d.sizes.length) return;
+  // Размер один — спрашивать нечего, сразу в заказ.
+  if (d.sizes.length === 1) {
+    addToCart(biId, d.name, d.sizes[0].price, d.sizes[0]);
+    return;
+  }
+  document.getElementById("szPickName").textContent = d.name;
+  document.getElementById("szPickBody").innerHTML = d.sizes.map(z => `
+    <button type="button" class="sz-pick-btn"
+            onclick="pickSize(${biId}, ${z.id})">
+      <span>${z.name}</span>
+      <b>${Number(z.price).toLocaleString()} сом</b>
+    </button>`).join("");
+  document.getElementById("szPickWrap").classList.add("open");
+}
+
+function closeSizePicker() {
+  document.getElementById("szPickWrap").classList.remove("open");
+}
+
+function pickSize(biId, sizeId) {
+  const d = POS_SIZES[biId];
+  const z = d && d.sizes.find(x => x.id === sizeId);
+  if (!z) return;
+  addToCart(biId, d.name, z.price, z);
+  closeSizePicker();
 }
 
 function setQty(key, qty) {
@@ -1554,7 +1616,7 @@ async function submitOrder() {
   // Обычные блюда и наборы уходят раздельно: у наборов нет bi_id, зато
   // есть состав, который нужно сохранить в заказе и напечатать в чеке.
   const items = keys.filter(k => !cart[k].cx)
-    .map(id => ({ bi_id: parseInt(id), qty: cart[id].qty }));
+    .map(k => ({ bi_id: cart[k].biId, qty: cart[k].qty, size_id: cart[k].sizeId }));
   const cx = keys.filter(k => cart[k].cx).map(k => ({
     cx_id: cart[k].cxId, qty: cart[k].qty, selections: cart[k].selections,
   }));
@@ -1792,6 +1854,16 @@ function openDrawer()  { document.getElementById('mobDrawer').classList.add('ope
 function closeDrawer() { document.getElementById('mobDrawer').classList.remove('open'); }
 </script>
 
+<div class="cx-pick-wrap" id="szPickWrap" onclick="if(event.target===this)closeSizePicker()">
+  <div class="cx-pick-sheet" role="dialog" aria-label="Размер блюда">
+    <div class="cx-pick-head">
+      <div class="cx-pick-title">📐 <span id="szPickName"></span></div>
+      <button type="button" class="cx-pick-close" onclick="closeSizePicker()">✕</button>
+    </div>
+    <div class="cx-pick-body" id="szPickBody"></div>
+  </div>
+</div>
+
 <div class="cx-pick-wrap" id="cxPickWrap" onclick="if(event.target===this)closeCxPicker()">
   <div class="cx-pick-sheet" role="dialog" aria-label="Собери сам">
     <div class="cx-pick-head">
@@ -1807,6 +1879,21 @@ function closeDrawer() { document.getElementById('mobDrawer').classList.remove('
 
 <style>
   .pos-item-cx .pos-item-photo { font-size: 30px; }
+  .pos-item-sizes {
+    font-size: 10.5px; font-weight: 700; color: var(--muted);
+    margin: -2px 0 3px; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  .sz-pick-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 15px 16px; margin-bottom: 8px; cursor: pointer;
+    border: 2px solid var(--border); border-radius: 12px;
+    background: var(--bg); color: var(--text); font: inherit;
+    font-size: 14.5px; font-weight: 700; text-align: left;
+  }
+  .sz-pick-btn:last-child { margin-bottom: 0; }
+  .sz-pick-btn b { font-size: 14px; color: var(--accent); white-space: nowrap; }
+  .sz-pick-btn:hover, .sz-pick-btn:focus-visible { border-color: var(--accent); }
   .pos-cart-detail {
     font-size: 10.5px; color: var(--muted); line-height: 1.35; margin-top: 2px;
   }
