@@ -155,206 +155,175 @@
   /* ── GRID ── */
   .rl-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 24px;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 18px;
   }
-  @media (max-width: 700px) {
-    .rl-grid {
-      grid-template-columns: 1fr 1fr !important;
-      gap: 12px;
-    }
-  }
+  .rl-grid > * { min-width: 0; }
 
   /* ── CARD ── */
   .rc {
+    position: relative;
+    min-width: 0;
     background: var(--card);
-    border-radius: 26px;
-    overflow: hidden;
+    border-radius: 18px;
     border: 1.5px solid var(--border);
-    box-shadow: 0 4px 20px rgba(0,0,0,0.06);
+    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
     text-decoration: none;
     color: inherit;
     display: flex;
     flex-direction: column;
-    transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s;
-    position: relative;
+    transition: transform .22s ease, box-shadow .22s ease, border-color .22s;
   }
   .rc:hover {
-    transform: translateY(-8px);
-    box-shadow: 0 28px 64px rgba(0,0,0,0.14);
-    border-color: rgba(0,0,0,0.12);
+    transform: translateY(-4px);
+    box-shadow: 0 16px 36px rgba(0,0,0,0.12);
+    border-color: rgba(0,0,0,0.10);
   }
 
-  /* ── PHOTO ── */
-  .rc-photo {
+  /* ── ШАПКА КАРТОЧКИ ── */
+  .rc-banner {
     position: relative;
-    height: 240px;
-    background: var(--card2);
+    height: 92px;
+    border-radius: 17px 17px 0 0;
     overflow: hidden;
     flex-shrink: 0;
+    background: linear-gradient(135deg, #FFF1EB 0%, #FFE1D1 100%);
   }
-  .rc-photo img {
-    width: 100%;
-    height: 100%;
+  .rc-banner > img {
+    width: 100%; height: 100%;
     object-fit: cover;
     display: block;
-    transition: transform 0.5s ease;
   }
-  .rc:hover .rc-photo img { transform: scale(1.07); }
-
-  /* Заглушка без фото */
-  .rc-photo-empty {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    background: linear-gradient(135deg, #FFF1EB 0%, #FFE4D6 50%, #FFDDD0 100%);
-    position: relative;
-    overflow: hidden;
+  /* Логотип во всю карточку не читается: берём его только как фон и
+     размываем — остаётся фирменный цвет, а сам знак показываем
+     маленьким кружком ниже. */
+  .rc-banner-blur {
+    position: absolute;
+    inset: -16%;
+    background-size: cover;
+    background-position: center;
+    filter: blur(16px) saturate(1.3);
+    opacity: .9;
   }
-  .rc-photo-empty::before {
+  .rc-banner.has-img::after {
     content: '';
     position: absolute;
     inset: 0;
-    background:
-      radial-gradient(ellipse 60% 50% at 30% 30%, rgba(255,77,28,0.12), transparent),
-      radial-gradient(ellipse 50% 50% at 80% 80%, rgba(255,138,0,0.08), transparent);
+    background: linear-gradient(to top, rgba(0,0,0,.20), transparent 60%);
   }
-  .rc-photo-empty-letter {
+
+  /* Статус: открыто / закрыто */
+  .rc-status {
+    position: absolute;
+    top: 10px; left: 10px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 100px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: .2px;
+    backdrop-filter: blur(10px);
+    border: 1px solid transparent;
+  }
+  .rc-status-dot { width: 5px; height: 5px; border-radius: 50%; flex-shrink: 0; }
+  .rc-status.open {
+    background: rgba(0,184,150,0.18);
+    border-color: rgba(0,184,150,0.35);
+    color: #E9FFF9;
+    text-shadow: 0 1px 3px rgba(0,0,0,.35);
+  }
+  .rc-status.open .rc-status-dot {
+    background: #28E5BE;
+    box-shadow: 0 0 0 3px rgba(0,184,150,0.25);
+    animation: status-pulse 2.5s infinite;
+  }
+  .rc-banner:not(.has-img) .rc-status.open { color: #00806A; text-shadow: none; }
+  .rc-status.closed {
+    background: rgba(0,0,0,0.38);
+    border-color: rgba(255,255,255,0.14);
+    color: rgba(255,255,255,0.8);
+  }
+  .rc-status.closed .rc-status-dot { background: rgba(255,255,255,0.55); }
+
+  @keyframes status-pulse {
+    0%,100% { box-shadow: 0 0 0 3px rgba(0,184,150,0.25); }
+    50%     { box-shadow: 0 0 0 6px rgba(0,184,150,0.08); }
+  }
+
+  /* ── ЗНАЧОК ЗАВЕДЕНИЯ ── */
+  .rc-logo {
+    position: absolute;
+    top: 62px; left: 12px;
+    z-index: 2;
+    width: 52px; height: 52px;
+    border-radius: 15px;
+    background: var(--card);
+    border: 2.5px solid var(--card);
+    box-shadow: 0 3px 12px rgba(0,0,0,.14);
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .rc-logo img {
+    width: 100%; height: 100%;
+    object-fit: contain;
+    background: #fff;
+    display: block;
+  }
+  .rc-logo-letter {
     font-family: 'Unbounded', sans-serif;
     font-weight: 900;
-    font-size: 72px;
+    font-size: 22px;
     line-height: 1;
     background: linear-gradient(135deg, var(--accent), var(--accent2));
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-    position: relative;
-    z-index: 1;
-    opacity: 0.4;
   }
 
-  /* Нижний градиент поверх фото */
-  .rc-photo-overlay {
-    position: absolute;
-    inset: 0;
-    background:
-      linear-gradient(to top,
-        rgba(0,0,0,0.72) 0%,
-        rgba(0,0,0,0.3)  35%,
-        rgba(0,0,0,0.05) 60%,
-        transparent      100%
-      );
-  }
-
-  /* Статус бейдж */
-  .rc-status {
-    position: absolute;
-    top: 16px;
-    left: 16px;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 6px 14px;
-    border-radius: 100px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
-    backdrop-filter: blur(12px);
-    border: 1px solid transparent;
-  }
-  .rc-status-dot {
-    width: 6px; height: 6px;
-    border-radius: 50%;
-    flex-shrink: 0;
-  }
-  .rc-status.open {
-    background: rgba(0,184,150,0.15);
-    border-color: rgba(0,184,150,0.3);
-    color: #00C9A0;
-  }
-  .rc-status.open .rc-status-dot {
-    background: var(--teal);
-    box-shadow: 0 0 0 3px rgba(0,184,150,0.25);
-    animation: status-pulse 2.5s infinite;
-  }
-  .rc-status.closed {
-    background: rgba(0,0,0,0.35);
-    border-color: rgba(255,255,255,0.12);
-    color: rgba(255,255,255,0.75);
-  }
-  .rc-status.closed .rc-status-dot { background: rgba(255,255,255,0.5); }
-
-  @keyframes status-pulse {
-    0%,100% { box-shadow: 0 0 0 3px rgba(0,184,150,0.25); }
-    50%      { box-shadow: 0 0 0 6px rgba(0,184,150,0.08); }
-  }
-
-  /* Кол-во филиалов */
-  .rc-branches-badge {
-    position: absolute;
-    top: 16px;
-    right: 16px;
-    padding: 5px 12px;
-    border-radius: 100px;
-    background: rgba(0,0,0,0.4);
-    border: 1px solid rgba(255,255,255,0.15);
-    backdrop-filter: blur(10px);
-    color: rgba(255,255,255,0.9);
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.3px;
-  }
-
-  /* Название поверх фото */
-  .rc-photo-info {
-    position: absolute;
-    bottom: 0; left: 0; right: 0;
-    padding: 20px 20px 16px;
-  }
-  .rc-photo-name {
-    font-family: 'Unbounded', sans-serif;
-    font-weight: 800;
-    font-size: 18px;
-    color: white;
-    letter-spacing: -0.5px;
-    line-height: 1.2;
-    text-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    margin-bottom: 6px;
-  }
-  .rc-photo-sub {
-    font-size: 12px;
-    color: rgba(255,255,255,0.72);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  .rc-photo-sub-dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(255,255,255,0.4); }
-
-  /* ── BODY ── */
+  /* ── ТЕЛО ── */
   .rc-body {
-    padding: 18px 20px 20px;
+    padding: 28px 14px 14px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 8px;
     flex: 1;
+    min-width: 0;
   }
+  .rc-name {
+    font-family: 'Unbounded', sans-serif;
+    font-weight: 800;
+    font-size: 14px;
+    letter-spacing: -0.4px;
+    line-height: 1.25;
+    color: var(--text);
+  }
+  .rc-meta {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--muted);
+    line-height: 1.4;
+  }
+  .rc-meta b { font-weight: 600; color: var(--text2); }
 
   /* Пилюли */
   .rc-pills {
     display: flex;
     flex-wrap: wrap;
-    gap: 7px;
+    gap: 6px;
+    margin-top: auto;
+    padding-top: 2px;
   }
   .rc-pill {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 14px;
+    gap: 5px;
+    padding: 4px 10px;
     border-radius: 100px;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 600;
     border: 1.5px solid var(--border);
     background: var(--bg);
@@ -365,51 +334,6 @@
     background: rgba(255,138,0,0.08);
     border-color: rgba(255,138,0,0.25);
     color: #C27D00;
-  }
-  .rc-pill.hours {
-    background: rgba(37,99,235,0.07);
-    border-color: rgba(37,99,235,0.2);
-    color: #1D4ED8;
-  }
-  .rc-pill.allday {
-    background: rgba(0,184,150,0.08);
-    border-color: rgba(0,184,150,0.25);
-    color: var(--teal);
-  }
-
-  /* Нижняя строка — кнопка */
-  .rc-footer {
-    margin-top: auto;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-top: 4px;
-    border-top: 1px solid var(--border);
-  }
-  .rc-footer-hint {
-    font-size: 12px;
-    color: var(--muted);
-  }
-  .rc-btn {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 9px 20px;
-    border-radius: 100px;
-    background: linear-gradient(135deg, var(--accent), var(--accent2));
-    color: white;
-    font-size: 12px;
-    font-weight: 700;
-    font-family: 'Unbounded', sans-serif;
-    letter-spacing: -0.2px;
-    box-shadow: 0 4px 16px var(--glow);
-    white-space: nowrap;
-    transition: transform 0.2s, box-shadow 0.2s;
-  }
-  .rc:hover .rc-btn {
-    transform: translateX(2px);
-    box-shadow: 0 8px 24px var(--glow);
   }
 
   /* ── EMPTY ── */
@@ -571,15 +495,27 @@
 
   @media (max-width: 700px) {
     .rl-wrap { padding: 24px 12px 60px; }
-    .rc-photo { height: 130px; }
-    .rc-photo-name { font-size: 13px; }
-    .rc-photo-info { padding: 10px 12px; }
-    .rc-body { padding: 10px 12px 14px; gap: 8px; }
-    .rc-pill { font-size: 10px; padding: 4px 8px; }
-    .rc-btn { font-size: 10px; padding: 7px 12px; }
-    .rc-footer-hint { display: none; }
-    .rc-status { font-size: 9px; padding: 4px 8px; top: 8px; left: 8px; }
-    .rc-branches-badge { font-size: 9px; padding: 3px 7px; top: 8px; right: 8px; }
+
+    /* Фильтры: поиск занимает строку целиком, «Открыто» и «Найти» — под ним.
+       Иначе строка не влезает в экран и страницу уводит вбок. */
+    .rl-hero { gap: 16px; margin-bottom: 26px; }
+    .rl-filters { width: 100%; }
+    .rl-search-wrap { flex: 1 1 100%; min-width: 0; max-width: none; }
+    .rl-open-label { flex: 1 1 auto; justify-content: center; padding: 11px 14px; font-size: 12.5px; }
+    .rl-submit { padding: 11px 20px; }
+
+    .rl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .rc-pill { white-space: normal; text-align: center; line-height: 1.3; }
+    .rc { border-radius: 15px; }
+    .rc-banner { height: 68px; border-radius: 14px 14px 0 0; }
+    .rc-logo { top: 44px; left: 9px; width: 42px; height: 42px; border-radius: 13px; border-width: 2px; }
+    .rc-logo-letter { font-size: 18px; }
+    .rc-body { padding: 22px 10px 11px; gap: 6px; }
+    .rc-name { font-size: 12.5px; }
+    .rc-meta { font-size: 10.5px; }
+    .rc-pill { font-size: 9.5px; padding: 3px 8px; gap: 4px; }
+    .rc-status { font-size: 9px; padding: 3px 8px; top: 7px; left: 7px; }
+
     .rl-cs-card { flex: 0 0 260px; height: 160px; padding: 20px; }
     .rl-cs-name { font-size: 17px; }
     .rl-cs-free { font-size: 12px; padding: 6px 14px; }
@@ -683,95 +619,60 @@
     {% for c in cards %}
     <a class="rc" href="{% url 'public_site:restaurant_contacts' c.obj.slug %}">
 
-      {# ── ФОТО ── #}
-      <div class="rc-photo">
-
-        {% if c.obj.logo or c.cover %}
-          {% if c.obj.logo %}
-            <img src="{{ c.obj.logo.url }}"
-                 alt="{% t c.obj 'name' %}"
-                 loading="lazy"
-                 width="400" height="240">
-          {% else %}
-            <img src="{{ c.cover.url }}"
-                 alt="{% t c.obj 'name' %}"
-                 loading="lazy"
-                 width="400" height="240">
-          {% endif %}
-        {% else %}
-          <div class="rc-photo-empty">
-            <div class="rc-photo-empty-letter">
-              {% t c.obj "name" as rn %}{{ rn|slice:":1" }}
-            </div>
-          </div>
+      {# ── ШАПКА: обложка, а если её нет — размытый логотип ── #}
+      <div class="rc-banner{% if c.cover or c.obj.logo %} has-img{% endif %}">
+        {% if c.cover %}
+          <img src="{{ c.cover.url }}" alt="" loading="lazy" width="300" height="92">
+        {% elif c.obj.logo %}
+          <span class="rc-banner-blur" style="background-image:url('{{ c.obj.logo.url }}')"></span>
         {% endif %}
 
-        {# градиент поверх фото #}
-        <div class="rc-photo-overlay"></div>
-
-        {# статус: открыто / закрыто #}
-        <div class="rc-status {% if c.is_open %}open{% else %}closed{% endif %}">
+        <span class="rc-status {% if c.is_open %}open{% else %}closed{% endif %}">
           <span class="rc-status-dot"></span>
           {% if c.is_open %}{% trans "Открыто" %}{% else %}{% trans "Закрыто" %}{% endif %}
-        </div>
-
-        {# количество филиалов #}
-        {% if c.branches_count > 1 %}
-        <div class="rc-branches-badge">
-          {% blocktrans count n=c.branches_count %}{{ n }} филиал{% plural %}{{ n }} филиала{% endblocktrans %}
-        </div>
-        {% endif %}
-
-        {# название + подзаголовок поверх фото #}
-        <div class="rc-photo-info">
-          <div class="rc-photo-name">{% t c.obj "name" %}</div>
-          <div class="rc-photo-sub">
-            {% if c.hours_text %}
-              <span>⏰ {{ c.hours_text }}</span>
-              <span class="rc-photo-sub-dot"></span>
-            {% endif %}
-            <span>{% blocktrans count n=c.branches_count %}{{ n }} филиал{% plural %}{{ n }} филиала{% endblocktrans %}</span>
-          </div>
-        </div>
+        </span>
       </div>
 
-      {# ── BODY ── #}
-      <div class="rc-body">
+      {# ── ЗНАЧОК ЗАВЕДЕНИЯ ── #}
+      <div class="rc-logo">
+        {% if c.obj.logo %}
+          <img src="{{ c.obj.logo.url }}" alt="{% t c.obj 'name' %}" loading="lazy" width="52" height="52">
+        {% else %}
+          {% t c.obj "name" as rn %}
+          <span class="rc-logo-letter">{{ rn|slice:":1" }}</span>
+        {% endif %}
+      </div>
 
-        {# пилюли #}
+      {# ── ТЕЛО ── #}
+      <div class="rc-body">
+        <div class="rc-name">{% t c.obj "name" %}</div>
+
+        <div class="rc-meta">
+          {% if c.hours_text == "24/7" %}
+            <b>🌙 {% trans "Круглосуточно" %}</b>
+          {% elif c.hours_text %}
+            <b>{{ c.hours_text }}</b>
+          {% endif %}
+          {% if c.hours_text %} · {% endif %}
+          {% blocktrans count n=c.branches_count %}{{ n }} филиал{% plural %}{{ n }} филиала{% endblocktrans %}
+        </div>
+
+        {% comment %}Одна пилюля про доставку и одна про деньги — больше
+        в карточку такого размера не влезает, да и читать нечего.{% endcomment %}
         <div class="rc-pills">
           {% if c.has_delivery %}
             <span class="rc-pill delivery">🚚 {% trans "Доставка" %}</span>
-            {% if c.min_order %}
-              <span class="rc-pill">{% blocktrans with amt=c.min_order|som %}Мин. {{ amt }}{% endblocktrans %}</span>
-            {% endif %}
             {% if c.free_delivery_from %}
               <span class="rc-pill free-delivery">🎁 {% blocktrans with amt=c.free_delivery_from|som %}Бесплатно от {{ amt }}{% endblocktrans %}</span>
             {% elif c.min_fee %}
               <span class="rc-pill">{% blocktrans with amt=c.min_fee|som %}Дост. {{ amt }}{% endblocktrans %}</span>
+            {% elif c.min_order %}
+              <span class="rc-pill">{% blocktrans with amt=c.min_order|som %}Мин. {{ amt }}{% endblocktrans %}</span>
             {% endif %}
           {% else %}
             <span class="rc-pill">🥡 {% trans "Самовывоз" %}</span>
           {% endif %}
-
-          {% if c.hours_text == "24/7" %}
-            <span class="rc-pill allday">🌙 {% trans "Круглосуточно" %}</span>
-          {% elif c.hours_text %}
-            <span class="rc-pill hours">⏰ {{ c.hours_text }}</span>
-          {% endif %}
         </div>
-
-        {# кнопка #}
-        <div class="rc-footer">
-          <span class="rc-footer-hint">{% trans "Меню, контакты, бронь" %}</span>
-          <span class="rc-btn">
-            {% trans "Открыть" %}
-            <svg width="13" height="13" viewBox="0 0 13 13" fill="none">
-              <path d="M2 11L11 2M11 2H5M11 2V8" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-          </span>
-        </div>
-
       </div>
     </a>
     {% empty %}
