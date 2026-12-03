@@ -231,14 +231,10 @@
 
         <!-- right: langs + burger -->
         <div class="flex items-center gap-2">
-          <form action="{% url 'set_language' %}" method="post" class="hidden md:flex items-center gap-2">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.path }}">
-            <button class="btn-lang" type="submit" name="language" value="ru">RU</button>
-            <button class="btn-lang" type="submit" name="language" value="ky">KY</button>
-            <button class="btn-lang" type="submit" name="language" value="en">EN</button>
+          <div class="hidden md:flex items-center gap-2">
+            {% include "_lang_switch.html" %}
             <a href="{% url 'shops:store_list' %}">shops</a>
-          </form>
+          </div>
 
           <button class="burger md:hidden" type="button" id="burgerBtn"
                   aria-label="Menu" aria-controls="drawer" aria-expanded="false">
@@ -281,13 +277,7 @@
 
         <div class="mt-auto pt-4 border-t border-black/10">
           <div class="font-extrabold mb-2">{% trans "Язык" %}</div>
-          <form action="{% url 'set_language' %}" method="post" class="flex gap-2 flex-wrap">
-            {% csrf_token %}
-            <input type="hidden" name="next" value="{{ request.path }}">
-            <button class="btn-lang" type="submit" name="language" value="ru" style="color:#0f172a;border-color:rgba(15,23,42,.12);background:#fff;">RU</button>
-            <button class="btn-lang" type="submit" name="language" value="ky" style="color:#0f172a;border-color:rgba(15,23,42,.12);background:#fff;">KY</button>
-            <button class="btn-lang" type="submit" name="language" value="en" style="color:#0f172a;border-color:rgba(15,23,42,.12);background:#fff;">EN</button>
-          </form>
+          {% include "_lang_switch.html" %}
         </div>
       </div>
     </div>

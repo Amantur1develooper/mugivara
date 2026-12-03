@@ -1,0 +1,71 @@
+{% load i18n i18n_attrs l10n %}
+{% comment %}Одна карточка заведения. Ожидает c — словарь из public_site/cards.py.{% endcomment %}
+    <a class="rc" data-cats="{{ c.cat_slugs }}"
+       href="{% url 'public_site:restaurant_contacts' c.obj.slug %}">
+
+      {# ── ШАПКА: обложка, а если её нет — размытый логотип ── #}
+      <div class="rc-banner{% if c.cover or c.obj.logo %} has-img{% endif %}">
+        {% if c.cover %}
+          <img src="{{ c.cover.url }}" alt="" loading="lazy" width="300" height="92">
+        {% elif c.obj.logo %}
+          <span class="rc-banner-blur" style="background-image:url('{{ c.obj.logo.url }}')"></span>
+        {% endif %}
+
+        <span class="rc-status {% if c.is_open %}open{% else %}closed{% endif %}">
+          <span class="rc-status-dot"></span>
+          {% if c.is_open %}{% trans "Открыто" %}{% else %}{% trans "Закрыто" %}{% endif %}
+        </span>
+        {% if c.rating_ok %}
+        <span class="rc-rating">★ {{ c.obj.rating|floatformat:"-1" }}</span>
+        {% endif %}
+      </div>
+
+      {# ── ЗНАЧОК ЗАВЕДЕНИЯ ── #}
+      <div class="rc-logo">
+        {% if c.obj.logo %}
+          <img src="{{ c.obj.logo.url }}" alt="{% t c.obj 'name' %}" loading="lazy" width="52" height="52">
+        {% else %}
+          {% t c.obj "name" as rn %}
+          <span class="rc-logo-letter">{{ rn|slice:":1" }}</span>
+        {% endif %}
+      </div>
+
+      {# ── ТЕЛО ── #}
+      <div class="rc-body">
+        <div class="rc-name">{% t c.obj "name" %}</div>
+
+        {% if c.cats %}
+        <div class="rc-cats">
+          {% for fc in c.cats|slice:":2" %}<span class="rc-cat"
+             style="--fc:{{ fc.color }}">{% t fc "name" %}</span>{% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="rc-meta">
+          {% if c.hours_text == "24/7" %}
+            <b>🌙 {% trans "Круглосуточно" %}</b>
+          {% elif c.hours_text %}
+            <b>{{ c.hours_text }}</b>
+          {% endif %}
+          {% if c.hours_text %} · {% endif %}
+          {% blocktrans count n=c.branches_count %}{{ n }} филиал{% plural %}{{ n }} филиала{% endblocktrans %}
+        </div>
+
+        {% comment %}Одна пилюля про доставку и одна про деньги — больше
+        в карточку такого размера не влезает, да и читать нечего.{% endcomment %}
+        <div class="rc-pills">
+          {% if c.has_delivery %}
+            <span class="rc-pill delivery">🚚 {% trans "Доставка" %}</span>
+            {% if c.free_delivery_from %}
+              <span class="rc-pill free-delivery">🎁 {% blocktrans with amt=c.free_delivery_from|som %}Бесплатно от {{ amt }}{% endblocktrans %}</span>
+            {% elif c.min_fee %}
+              <span class="rc-pill">{% blocktrans with amt=c.min_fee|som %}Дост. {{ amt }}{% endblocktrans %}</span>
+            {% elif c.min_order %}
+              <span class="rc-pill">{% blocktrans with amt=c.min_order|som %}Мин. {{ amt }}{% endblocktrans %}</span>
+            {% endif %}
+          {% else %}
+            <span class="rc-pill">🥡 {% trans "Самовывоз" %}</span>
+          {% endif %}
+        </div>
+      </div>
+    </a>

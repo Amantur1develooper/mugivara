@@ -21,9 +21,9 @@
       <span>{% trans "кофе жана тамак" %}</span>
     </a>
     <nav class="langs">
-      <a href="/ru/{{ branch.id }}/menu/" {% if LANG == 'ru' %}class="on"{% endif %}>RU</a>
-      <a href="/ky/{{ branch.id }}/menu/" {% if LANG == 'ky' %}class="on"{% endif %}>KG</a>
-      <a href="/en/{{ branch.id }}/menu/" {% if LANG == 'en' %}class="on"{% endif %}>EN</a>
+      {% with bid=branch.id|stringformat:"s" %}
+      {% include "_lang_switch.html" with lang_link="/" lang_link_tail="/"|add:bid|add:"/menu/" %}
+      {% endwith %}
     </nav>
   </div>
 </header>

@@ -1,5 +1,7 @@
+from collections import Counter
 from django.db.models import Q, F
-from core.models import Restaurant, Branch
+from core.models import FoodCategory, Restaurant, Branch
+from public_site.cards import build_restaurant_cards
 from catalog import serving
 from catalog.models import (BranchCategory, BranchCategoryItem, BranchItem,
                             DishConstructor)
@@ -237,22 +239,23 @@ def home(request):
     from metalwork.models import MetalCompany
 
     # ── РЕСТОРАНЫ ────────────────────────────────────────────────────────────
+    # Берём с запасом: раздел «Еда» фильтруется по категориям прямо на
+    # странице, без перезагрузки, поэтому карточки должны быть уже здесь.
+    # Фото в карточках ленивые, поэтому лишние строки сетки ничего не грузят.
     top_restaurants = list(
         Restaurant.objects
         .filter(is_active=True, branches__is_active=True)
         .distinct()
-        .only("id", "name_ru", "name_ky", "name_en", "slug", "logo", "cover", "rating")
-        .prefetch_related("branches")
-        .order_by("-rating", "name_ru")[:16]
+        .prefetch_related("branches", "food_categories")
+        .order_by("-rating", "name_ru")[:40]
     )
-    restaurant_cards = []
-    for r in top_restaurants:
-        branches = [b for b in r.branches.all() if b.is_active]
-        is_open = any(b.is_open_now() for b in branches)
-        has_delivery = any(b.delivery_enabled for b in branches)
-        restaurant_cards.append({
-            "obj": r, "is_open": is_open, "has_delivery": has_delivery,
-        })
+    restaurant_cards = build_restaurant_cards(top_restaurants)
+
+    food_counts = Counter(sl for c in restaurant_cards for sl in c["cat_slugs"].split())
+    food_cats = [c for c in FoodCategory.objects.filter(is_active=True)
+                 if food_counts.get(c.slug)]
+    for c in food_cats:
+        c.card_count = food_counts[c.slug]
 
     # ── МАГАЗИНЫ ─────────────────────────────────────────────────────────────
     top_stores = list(
@@ -430,6 +433,7 @@ def home(request):
     return render(request, "public_site/home.html", {
         "categories":       PLATFORM_CATEGORIES,
         "restaurant_cards": restaurant_cards,
+        "food_cats":        food_cats,
         "store_cards":      store_cards,
         "market_cards":     market_cards,
         "ad_banners":       ad_banners,
@@ -465,71 +469,34 @@ def restaurants_list(request):
     qs = (
         Restaurant.objects
         .filter(is_active=True)
-        .prefetch_related("branches")
+        .prefetch_related("branches", "food_categories")
         .order_by("-rating", "name_ru")
     )
 
     if q:
         qs = qs.filter(Q(name_ru__icontains=q) | Q(name_ky__icontains=q) | Q(name_en__icontains=q))
 
-    cards = []
-    for r in qs:
-        branches = [b for b in r.branches.all() if b.is_active]
-        if not branches:
-            continue
-
-        is_open = any(b.is_open_now() for b in branches)
-        if open_now and not is_open:
-            continue
-
-        delivery_branches  = [b for b in branches if b.delivery_enabled]
-        has_delivery       = bool(delivery_branches)
-        min_order          = min((b.min_order_amount for b in delivery_branches), default=None)
-        min_fee            = min((b.delivery_fee    for b in delivery_branches), default=None)
-        free_delivery_from = min(
-            (b.free_delivery_from for b in delivery_branches if b.free_delivery_from and b.free_delivery_from > 0),
-            default=None
-        )
-        promo_photo = next(
-            (b.promo_photo for b in branches if b.promo_photo),
-            None
-        )
-
-        # Время работы — показываем только если у всех филиалов одинаково
-        hours_text = None
-        hours_set  = set()
-        for b in branches:
-            if b.is_open_24h:
-                hours_set.add("24/7")
-            elif b.open_time and b.close_time:
-                hours_set.add(f"{b.open_time.strftime('%H:%M')}–{b.close_time.strftime('%H:%M')}")
-        if len(hours_set) == 1:
-            hours_text = list(hours_set)[0]
-
-        # Cover photo: берём первый филиал с cover_photo
-        cover = None
-        for b in branches:
-            if b.cover_photo:
-                cover = b.cover_photo
-                break
-
-        cards.append({
-            "obj":               r,
-            "is_open":           is_open,
-            "has_delivery":      has_delivery,
-            "min_order":         min_order,
-            "min_fee":           min_fee,
-            "free_delivery_from": free_delivery_from,
-            "hours_text":        hours_text,
-            "branches_count":    len(branches),
-            "cover":             cover,
-            "promo_photo":       promo_photo,
-        })
-
+    cards = [c for c in build_restaurant_cards(qs)
+             if not (open_now and not c["is_open"])]
     promo_cards = [c for c in cards if c["promo_photo"]]
+
+    # Фильтр по кухне берём из адреса, а не с клиента: ссылкой
+    # «вся восточная кухня» тогда можно поделиться.
+    cat_slug = (request.GET.get("cat") or "").strip()
+    counts = Counter(sl for c in cards for sl in c["cat_slugs"].split())
+    food_cats = [c for c in FoodCategory.objects.filter(is_active=True)
+                 if counts.get(c.slug)]
+    for c in food_cats:
+        c.card_count = counts[c.slug]
+    if cat_slug in counts:
+        cards = [c for c in cards if cat_slug in c["cat_slugs"].split()]
+    else:
+        cat_slug = ""
     return render(request, "public_site/restaurants_list.html", {
         "cards":       cards,
         "promo_cards": promo_cards,
+        "food_cats":   food_cats,
+        "cat_slug":    cat_slug,
         "q":           q,
         "open_now":    open_now,
         "total":       len(cards),

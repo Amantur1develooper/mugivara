@@ -45,6 +45,47 @@ class PlaceCategory(models.Model):
         return self.name_ru
 
 
+class FoodCategory(TimeStampedModel):
+    """Тип кухни заведения: «Восточная», «Азиатская», «Фастфуд», «Кофейни».
+
+    Это не то же самое, что PlaceCategory: та делит платформу на вертикали
+    (еда, отели, магазины), а эта — заведения внутри еды. У одного кафе
+    категорий может быть несколько: пиццерия с суши — обычное дело.
+    """
+    slug       = models.SlugField(max_length=60, unique=True)
+    name_ru    = models.CharField("Название", max_length=80)
+    name_ky    = models.CharField("Название (кырг.)", max_length=80, blank=True, default="")
+    name_en    = models.CharField("Название (англ.)", max_length=80, blank=True, default="")
+    # Какой векторный значок рисовать. Значки нарисованы в шаблоне
+    # public_site/_food_icons.html — эмодзи на главной выглядят как стикеры.
+    icon_key   = models.CharField("Значок", max_length=40, blank=True, default="")
+    color      = models.CharField("Цвет (HEX)", max_length=9, default="#FF4D1C")
+    image      = models.ImageField("Своя картинка", upload_to="food_categories/",
+                                   blank=True, null=True,
+                                   help_text="Если загрузить — покажем вместо векторного значка.")
+    sort_order = models.PositiveSmallIntegerField("Порядок", default=0)
+    is_active  = models.BooleanField("Активна", default=True)
+
+    class Meta:
+        ordering = ["sort_order", "id"]
+        verbose_name = "Категория кухни"
+        verbose_name_plural = "Категории кухни"
+
+    def __str__(self):
+        return self.name_ru
+
+    @property
+    def color_light(self):
+        """Осветлённый цвет для второго тона значка."""
+        try:
+            h = self.color.lstrip("#")
+            r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+        except (ValueError, IndexError):
+            r, g, b = 255, 77, 28
+        mix = lambda c: int(c + (255 - c) * 0.52)
+        return "#%02X%02X%02X" % (mix(r), mix(g), mix(b))
+
+
 class Restaurant(TimeStampedModel):
     place_category = models.ForeignKey(
         PlaceCategory, null=True, blank=True,
@@ -54,6 +95,20 @@ class Restaurant(TimeStampedModel):
     cover = models.ImageField(
         "Обложка (для списка заведений)", upload_to="restaurants/covers/",
         blank=True, null=True,
+    )
+    food_categories = models.ManyToManyField(
+        FoodCategory, blank=True, related_name="restaurants",
+        verbose_name="Категории кухни",
+        help_text="Можно выбрать несколько: «Восточная» + «Шашлык» + «Доставка».",
+    )
+    # Пустая дата = категории надо пересчитать: заведение только завели или
+    # владелец поменял меню. Пересчёт идёт сам, см. core/food_tagger.py.
+    food_tagged_at = models.DateTimeField("Категории пересчитаны", null=True,
+                                          blank=True, default=None, editable=False)
+    food_categories_auto = models.BooleanField(
+        "Категории ставит алгоритм", default=True,
+        help_text="Снимите, если проставили категории вручную — тогда "
+                  "алгоритм перестанет их трогать.",
     )
     name_ru = models.CharField(max_length=200)
     name_ky = models.CharField(max_length=200, blank=True, default="")

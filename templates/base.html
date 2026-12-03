@@ -111,14 +111,6 @@
     }
 
     /* ── LANG BUTTONS ── */
-    .wb-lang-btn {
-      padding: 6px 12px; border-radius: 100px; font-size: 12px; font-weight: 600;
-      background: var(--bg); border: 1px solid var(--border);
-      color: var(--muted); cursor: pointer;
-      font-family: 'Geologica', sans-serif; transition: all 0.2s;
-    }
-    .wb-lang-btn:hover { background: var(--card2); color: var(--text); }
-    .wb-lang-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 
     /* ── DROPDOWN ── */
     .wb-dd { position: relative; }
@@ -358,7 +350,16 @@
       .wb-nav-langs { display: none; }
       .wb-burger { display: flex; }
       .wb-nav-wrap { padding: 14px 12px; }
-      .wb-nav { padding: 0 18px; }
+      /* Логотип по центру: три колонки, по краям — место под бургер,
+         чтобы логотип стоял ровно посередине, а не «почти». */
+      .wb-nav {
+        padding: 0 14px;
+        display: grid;
+        grid-template-columns: 34px 1fr 34px;
+        align-items: center;
+      }
+      .wb-nav > .wb-logo { grid-column: 2; justify-self: center; }
+      .wb-burger { grid-column: 3; justify-self: end; }
       .wb-cta { padding: 80px 24px; }
       .wb-cta-btns { flex-direction: column; align-items: center; }
     }
@@ -483,22 +484,8 @@
     </ul>
 
     {# язык — только desktop #}
-    <div class="wb-nav-langs" style="display:flex;gap:6px;">
-      <form action="{% url 'set_language' %}" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{% url_in_lang 'ru' %}">
-        <button class="wb-lang-btn{% if LANGUAGE_CODE == 'ru' %} active{% endif %}" type="submit" name="language" value="ru">RU</button>
-      </form>
-      <form action="{% url 'set_language' %}" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{% url_in_lang 'ky' %}">
-        <button class="wb-lang-btn{% if LANGUAGE_CODE == 'ky' %} active{% endif %}" type="submit" name="language" value="ky">KY</button>
-      </form>
-      <form action="{% url 'set_language' %}" method="post">
-        {% csrf_token %}
-        <input type="hidden" name="next" value="{% url_in_lang 'en' %}">
-        <button class="wb-lang-btn{% if LANGUAGE_CODE == 'en' %} active{% endif %}" type="submit" name="language" value="en">EN</button>
-      </form>
+    <div class="wb-nav-langs">
+      {% include "_lang_switch.html" %}
     </div>
 
     <button class="wb-burger" id="burgerBtn" type="button" aria-label="{% trans 'Меню' %}">
@@ -535,18 +522,7 @@
 
       <div class="wb-drawer-langs">
         <div style="font-size:12px;color:var(--muted);margin-bottom:8px;width:100%;">{% trans "Язык / Тил / Language" %}</div>
-        <form action="{% url 'set_language' %}" method="post">
-          {% csrf_token %}<input type="hidden" name="next" value="{% url_in_lang 'ru' %}">
-          <button class="wb-lang-btn{% if LANGUAGE_CODE == 'ru' %} active{% endif %}" type="submit" name="language" value="ru">RU</button>
-        </form>
-        <form action="{% url 'set_language' %}" method="post">
-          {% csrf_token %}<input type="hidden" name="next" value="{% url_in_lang 'ky' %}">
-          <button class="wb-lang-btn{% if LANGUAGE_CODE == 'ky' %} active{% endif %}" type="submit" name="language" value="ky">KY</button>
-        </form>
-        <form action="{% url 'set_language' %}" method="post">
-          {% csrf_token %}<input type="hidden" name="next" value="{% url_in_lang 'en' %}">
-          <button class="wb-lang-btn{% if LANGUAGE_CODE == 'en' %} active{% endif %}" type="submit" name="language" value="en">EN</button>
-        </form>
+        {% include "_lang_switch.html" with lang_up=1 %}
       </div>
     </div>
   </div>

@@ -82,9 +82,7 @@
   </div>
 {% else %}
   <div class="langs">
-    <a href="?lang=ru" {% if LANGUAGE_CODE == 'ru' %}class="on"{% endif %}>RU</a>
-    <a href="?lang=ky" {% if LANGUAGE_CODE == 'ky' %}class="on"{% endif %}>KG</a>
-    <a href="?lang=en" {% if LANGUAGE_CODE == 'en' %}class="on"{% endif %}>EN</a>
+    {% include "_lang_switch.html" with lang_link="?lang=" %}
   </div>
 
   <div class="head">

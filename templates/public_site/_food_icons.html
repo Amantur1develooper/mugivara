@@ -1,0 +1,135 @@
+{% comment %}
+Значки категорий кухни. Один спрайт на страницу, каждая иконка —
+<symbol>. Цвет приходит снаружи переменными --fc (основной тон) и
+--fc2 (светлый): у <use> переменные CSS наследуются внутрь, поэтому
+один спрайт обслуживает все категории.
+{% endcomment %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+
+    {# Рестораны — клош #}
+    <symbol id="fc-cloche" viewBox="0 0 48 48">
+      <path d="M7 32a17 17 0 0 1 34 0z" fill="var(--fc2)"/>
+      <circle cx="24" cy="13.5" r="2.8" fill="var(--fc)"/>
+      <rect x="4" y="32" width="40" height="5" rx="2.5" fill="var(--fc)"/>
+    </symbol>
+
+    {# Восточная — чайник #}
+    <symbol id="fc-teapot" viewBox="0 0 48 48">
+      <path d="M34 24c3.4.4 5.6 2.2 7 4.8" stroke="var(--fc)" stroke-width="3.2"
+            fill="none" stroke-linecap="round"/>
+      <path d="M13 25c-3 0-5 1.6-5 4.2s2 4.2 5 4.2" stroke="var(--fc)" stroke-width="3.2"
+            fill="none" stroke-linecap="round"/>
+      <path d="M12 22h24v5a12 12 0 0 1-4.2 9.1 3 3 0 0 1-2 .7H18.2a3 3 0 0 1-2-.7A12 12 0 0 1 12 27z"
+            fill="var(--fc2)"/>
+      <rect x="10" y="19" width="28" height="4.4" rx="2.2" fill="var(--fc)"/>
+      <path d="M19 19a5 5 0 0 1 10 0z" fill="var(--fc)"/>
+      <circle cx="24" cy="11.4" r="2.6" fill="var(--fc)"/>
+    </symbol>
+
+    {# Азиатская — пиала с лапшой и палочками #}
+    <symbol id="fc-noodles" viewBox="0 0 48 48">
+      <rect x="29" y="4" width="2.8" height="22" rx="1.4" fill="var(--fc)"
+            transform="rotate(16 30.4 15)"/>
+      <rect x="35" y="4" width="2.8" height="22" rx="1.4" fill="var(--fc)"
+            transform="rotate(24 36.4 15)"/>
+      <path d="M10 25a14 10 0 0 1 28 0z" fill="var(--fc2)"/>
+      <path d="M5 25h38a19 19 0 0 1-38 0z" fill="var(--fc)"/>
+      <rect x="15" y="39" width="18" height="4" rx="2" fill="var(--fc2)"/>
+    </symbol>
+
+    {# Фастфуд — картошка фри #}
+    <symbol id="fc-fries" viewBox="0 0 48 48">
+      <rect x="14" y="9" width="4.6" height="19" rx="2.3" fill="var(--fc2)"
+            transform="rotate(-11 16.3 18)"/>
+      <rect x="21.7" y="6" width="4.6" height="22" rx="2.3" fill="var(--fc2)"/>
+      <rect x="29" y="9" width="4.6" height="19" rx="2.3" fill="var(--fc2)"
+            transform="rotate(11 31.3 18)"/>
+      <path d="M11 25h26l-2.7 15.2a3.2 3.2 0 0 1-3.2 2.6H16.9a3.2 3.2 0 0 1-3.2-2.6z"
+            fill="var(--fc)"/>
+      <rect x="15" y="29" width="18" height="3.4" rx="1.7" fill="var(--fc2)" opacity=".85"/>
+    </symbol>
+
+    {# Бургеры #}
+    <symbol id="fc-burger" viewBox="0 0 48 48">
+      <path d="M6 22a18 11 0 0 1 36 0z" fill="var(--fc)"/>
+      <rect x="6" y="23.2" width="36" height="5.4" rx="2.7" fill="var(--fc2)"/>
+      <path d="M6 30.5h36v2.5a9 9 0 0 1-9 9H15a9 9 0 0 1-9-9z" fill="var(--fc)"/>
+      <circle cx="18" cy="16" r="1.5" fill="var(--fc2)"/>
+      <circle cx="26" cy="13.5" r="1.5" fill="var(--fc2)"/>
+      <circle cx="32" cy="17" r="1.5" fill="var(--fc2)"/>
+    </symbol>
+
+    {# Шаурма — рулет #}
+    <symbol id="fc-wrap" viewBox="0 0 48 48">
+      <path d="M16.5 12h15l-2.8 27.6a4.7 4.7 0 0 1-9.4 0z" fill="var(--fc2)"/>
+      <path d="M18.8 27h10.4l-1.3 12.6a4.7 4.7 0 0 1-9.4 0z" fill="var(--fc)"/>
+      <ellipse cx="24" cy="12" rx="7.5" ry="3.4" fill="var(--fc)"/>
+    </symbol>
+
+    {# Пицца — кусок #}
+    <symbol id="fc-pizza" viewBox="0 0 48 48">
+      <path d="M24 5.5 43 36.5a2.6 2.6 0 0 1-2.2 4H7.2A2.6 2.6 0 0 1 5 36.5z" fill="var(--fc2)"/>
+      <path d="M6.3 34.5h35.4l1.3 2a2.6 2.6 0 0 1-2.2 4H7.2A2.6 2.6 0 0 1 5 36.5z" fill="var(--fc)"/>
+      <circle cx="24" cy="21" r="3" fill="var(--fc)"/>
+      <circle cx="16.5" cy="29.5" r="2.6" fill="var(--fc)"/>
+      <circle cx="31.5" cy="29.5" r="2.6" fill="var(--fc)"/>
+    </symbol>
+
+    {# Суши — нигири и ролл #}
+    <symbol id="fc-sushi" viewBox="0 0 48 48">
+      <circle cx="14" cy="30" r="9" fill="var(--fc)"/>
+      <circle cx="14" cy="30" r="5.8" fill="var(--fc2)"/>
+      <circle cx="14" cy="30" r="2.3" fill="var(--fc)"/>
+      <rect x="27" y="29" width="17" height="9" rx="4.5" fill="var(--fc2)"/>
+      <rect x="26" y="22.5" width="19" height="7.4" rx="3.7" fill="var(--fc)"/>
+    </symbol>
+
+    {# Шашлык — шампур #}
+    <symbol id="fc-skewer" viewBox="0 0 48 48">
+      <path d="M6 42 42 6" stroke="var(--fc)" stroke-width="3" stroke-linecap="round"/>
+      <rect x="8.5" y="28.5" width="11" height="11" rx="3.6" fill="var(--fc2)"
+            stroke="var(--fc)" stroke-width="1.6" transform="rotate(-45 14 34)"/>
+      <rect x="18.5" y="18.5" width="11" height="11" rx="3.6" fill="var(--fc2)"
+            stroke="var(--fc)" stroke-width="1.6" transform="rotate(-45 24 24)"/>
+      <rect x="28.5" y="8.5" width="11" height="11" rx="3.6" fill="var(--fc2)"
+            stroke="var(--fc)" stroke-width="1.6" transform="rotate(-45 34 14)"/>
+    </symbol>
+
+    {# Кофейни — стакан #}
+    <symbol id="fc-cup" viewBox="0 0 48 48">
+      <path d="M33 20h3.5a6.5 6.5 0 0 1 0 13H33" stroke="var(--fc)" stroke-width="3.4"
+            fill="none" stroke-linecap="round"/>
+      <path d="M9 17h25v14a9 9 0 0 1-9 9h-7a9 9 0 0 1-9-9z" fill="var(--fc2)"/>
+      <rect x="7" y="14" width="29" height="4.6" rx="2.3" fill="var(--fc)"/>
+      <rect x="6" y="41" width="31" height="3.6" rx="1.8" fill="var(--fc)"/>
+      <path d="M17 5v4M25 5v4" stroke="var(--fc)" stroke-width="2.6" stroke-linecap="round"/>
+    </symbol>
+
+    {# Десерты — капкейк #}
+    <symbol id="fc-cupcake" viewBox="0 0 48 48">
+      <path d="M24 7c6.3 0 10.5 4 10.5 9 0 4.3-3.5 7-10.5 7s-10.5-2.7-10.5-7c0-5 4.2-9 10.5-9z"
+            fill="var(--fc)"/>
+      <path d="M11.5 23h25l-3 16.3a4 4 0 0 1-4 3.2H18.5a4 4 0 0 1-4-3.2z" fill="var(--fc2)"/>
+      <circle cx="24" cy="6" r="2.6" fill="var(--fc)"/>
+    </symbol>
+
+    {# Завтраки — яичница #}
+    <symbol id="fc-egg" viewBox="0 0 48 48">
+      <circle cx="18" cy="21" r="11" fill="var(--fc2)"/>
+      <circle cx="31" cy="20" r="8.5" fill="var(--fc2)"/>
+      <circle cx="27" cy="31" r="9.5" fill="var(--fc2)"/>
+      <circle cx="14" cy="29" r="7.5" fill="var(--fc2)"/>
+      <circle cx="21" cy="23" r="6.6" fill="var(--fc)"/>
+    </symbol>
+
+    {# Бары — коктейль #}
+    <symbol id="fc-cocktail" viewBox="0 0 48 48">
+      <path d="M7 11h34L26 29v10h7.5v4H14.5v-4H22V29z" fill="var(--fc2)"/>
+      <path d="M7 11h34l-4.2 5H11.2z" fill="var(--fc)"/>
+      <circle cx="33" cy="9" r="3.2" fill="var(--fc)"/>
+      <path d="M33 9 39 4" stroke="var(--fc)" stroke-width="2.4" stroke-linecap="round"/>
+    </symbol>
+
+  </defs>
+</svg>

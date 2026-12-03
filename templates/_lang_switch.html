@@ -1,0 +1,133 @@
+{% load i18n i18n_attrs %}{% get_current_language as WB_LANG %}
+{% comment %}
+Переключатель языка: одна кнопка с выпадающим списком.
+Три кнопки в ряд занимали место в шапке и на телефоне переносились.
+
+Параметры (все необязательные):
+  lang_link — если задан, пункты будут обычными ссылками с этим префиксом
+              (например "?lang=" или "/{{ branch.id }}/menu/"), а не формой
+              set_language. Нужен там, где язык переключается адресом.
+  lang_up   — раскрывать список вверх (для нижних панелей).
+{% endcomment %}
+<div class="wb-lang{% if lang_up %} wb-lang-up{% endif %}" data-lang-switch>
+  <button class="wb-lang-toggle" type="button" aria-haspopup="listbox" aria-expanded="false"
+          aria-label="{% trans 'Язык' %}">
+    <svg class="wb-lang-globe" viewBox="0 0 20 20" aria-hidden="true">
+      <circle cx="10" cy="10" r="7.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <ellipse cx="10" cy="10" rx="3.3" ry="7.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M2.9 7.4h14.2M2.9 12.6h14.2" stroke="currentColor" stroke-width="1.5"/>
+    </svg>
+    <span class="wb-lang-cur">{% if WB_LANG == 'ky' %}KG{% elif WB_LANG == 'en' %}EN{% else %}RU{% endif %}</span>
+    <svg class="wb-lang-chev" viewBox="0 0 12 12" aria-hidden="true">
+      <path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" stroke-width="1.8"
+            stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
+  <div class="wb-lang-menu" role="listbox" hidden>
+    {% if lang_link %}
+      <a class="wb-lang-item{% if WB_LANG == 'ru' %} on{% endif %}" href="{{ lang_link }}ru{{ lang_link_tail }}" role="option">
+        <span>Русский</span><span class="wb-lang-code">RU</span></a>
+      <a class="wb-lang-item{% if WB_LANG == 'ky' %} on{% endif %}" href="{{ lang_link }}ky{{ lang_link_tail }}" role="option">
+        <span>Кыргызча</span><span class="wb-lang-code">KG</span></a>
+      <a class="wb-lang-item{% if WB_LANG == 'en' %} on{% endif %}" href="{{ lang_link }}en{{ lang_link_tail }}" role="option">
+        <span>English</span><span class="wb-lang-code">EN</span></a>
+    {% else %}
+      <form action="{% url 'set_language' %}" method="post">{% csrf_token %}
+        <input type="hidden" name="next" value="{% url_in_lang 'ru' %}">
+        <button class="wb-lang-item{% if WB_LANG == 'ru' %} on{% endif %}" type="submit" name="language" value="ru" role="option">
+          <span>Русский</span><span class="wb-lang-code">RU</span></button>
+      </form>
+      <form action="{% url 'set_language' %}" method="post">{% csrf_token %}
+        <input type="hidden" name="next" value="{% url_in_lang 'ky' %}">
+        <button class="wb-lang-item{% if WB_LANG == 'ky' %} on{% endif %}" type="submit" name="language" value="ky" role="option">
+          <span>Кыргызча</span><span class="wb-lang-code">KG</span></button>
+      </form>
+      <form action="{% url 'set_language' %}" method="post">{% csrf_token %}
+        <input type="hidden" name="next" value="{% url_in_lang 'en' %}">
+        <button class="wb-lang-item{% if WB_LANG == 'en' %} on{% endif %}" type="submit" name="language" value="en" role="option">
+          <span>English</span><span class="wb-lang-code">EN</span></button>
+      </form>
+    {% endif %}
+  </div>
+</div>
+
+{% comment %}Стили и скрипт лежат тут же: переключатель подключается в
+шаблоны с совершенно разным оформлением, и тащить за ним ещё один include
+неудобно. Цвета берутся из переменных страницы, а запасные значения
+подобраны так, чтобы он читался и на тёмной шапке.{% endcomment %}
+<style>
+  .wb-lang { position: relative; display: inline-flex; flex-shrink: 0; }
+  .wb-lang-toggle {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 10px 7px 9px;
+    border-radius: 100px;
+    border: 1.5px solid var(--border, rgba(127,127,127,.28));
+    background: var(--card, transparent);
+    color: var(--text2, currentColor);
+    font: inherit; font-size: 12.5px; font-weight: 700; line-height: 1;
+    letter-spacing: .02em; cursor: pointer;
+    transition: border-color .18s, background .18s, color .18s;
+  }
+  .wb-lang-toggle:hover { border-color: var(--accent, #FF4D1C); color: var(--text, inherit); }
+  .wb-lang-globe { width: 16px; height: 16px; opacity: .65; flex-shrink: 0; }
+  .wb-lang-chev { width: 11px; height: 11px; opacity: .6; transition: transform .18s; }
+  .wb-lang[data-open] .wb-lang-chev { transform: rotate(180deg); }
+  .wb-lang[data-open] .wb-lang-toggle { border-color: var(--accent, #FF4D1C); }
+
+  .wb-lang-menu {
+    position: absolute; top: calc(100% + 8px); right: 0; z-index: 1200;
+    min-width: 176px; padding: 6px;
+    border-radius: 14px;
+    border: 1px solid var(--border, rgba(127,127,127,.22));
+    background: var(--card, #fff);
+    box-shadow: 0 16px 40px rgba(0,0,0,.16);
+  }
+  .wb-lang-up .wb-lang-menu { top: auto; bottom: calc(100% + 8px); }
+  .wb-lang-menu[hidden] { display: none; }
+  .wb-lang-menu form { margin: 0; }
+
+  .wb-lang .wb-lang-item {
+    width: 100%; display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; padding: 9px 11px; border: 0; border-radius: 10px;
+    background: transparent; color: var(--text, #14141A);
+    font: inherit; font-size: 13.5px; font-weight: 500; text-align: left;
+    text-decoration: none; cursor: pointer;
+  }
+  .wb-lang .wb-lang-item:hover { background: var(--card2, rgba(127,127,127,.10)); }
+  /* background/border гасим явно: на индивидуальных темах есть свои
+     правила .langs a.on, они закрашивали текущий язык плашкой. */
+  .wb-lang .wb-lang-item.on {
+    color: var(--accent, #FF4D1C); font-weight: 700;
+    background: transparent; border-color: transparent;
+  }
+  .wb-lang .wb-lang-item.on:hover { background: var(--card2, rgba(127,127,127,.10)); }
+  .wb-lang .wb-lang-code { font-size: 11px; font-weight: 700; opacity: .5; letter-spacing: .04em; }
+  .wb-lang .wb-lang-item.on .wb-lang-code { opacity: 1; }
+</style>
+
+<script>
+if (!window.__wbLangInit) {
+  window.__wbLangInit = true;
+  document.addEventListener('click', function (e) {
+    var toggle = e.target.closest ? e.target.closest('.wb-lang-toggle') : null;
+    document.querySelectorAll('[data-lang-switch]').forEach(function (box) {
+      var isOwn = toggle && box.contains(toggle);
+      var open = isOwn && !box.hasAttribute('data-open');
+      /* Клик по самому списку не закрываем — там форма отправляется сама */
+      if (!isOwn && box.contains(e.target)) return;
+      box.toggleAttribute('data-open', open);
+      box.querySelector('.wb-lang-menu').hidden = !open;
+      box.querySelector('.wb-lang-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('[data-lang-switch][data-open]').forEach(function (box) {
+      box.removeAttribute('data-open');
+      box.querySelector('.wb-lang-menu').hidden = true;
+      box.querySelector('.wb-lang-toggle').setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+</script>

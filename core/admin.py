@@ -7,7 +7,7 @@ from django import forms
 from django.contrib.admin.widgets import AutocompleteSelect
 from django.db import transaction
 from django.utils.html import format_html
-from .models import Restaurant, Branch, Membership, PromoCode, Banner, PlaceCategory, Review, TeamMember
+from .models import Restaurant, Branch, Membership, PromoCode, Banner, PlaceCategory, Review, TeamMember, FoodCategory
 from catalog.models import MenuSet, Item, BranchMenuSet, BranchItem
 from catalog.models import BranchItem as CatalogBranchItem
 from catalog.services import sync_branch_menu, ensure_links_for_branch_item
@@ -321,18 +321,56 @@ class PlaceCategoryAdmin(admin.ModelAdmin):
     )
 
 
+@admin.register(FoodCategory)
+class FoodCategoryAdmin(admin.ModelAdmin):
+    list_display  = ("sort_order", "name_ru", "slug", "icon_key", "color", "venues", "is_active")
+    list_display_links = ("name_ru",)
+    list_editable = ("sort_order", "is_active")
+    search_fields = ("name_ru", "slug")
+    ordering      = ("sort_order", "id")
+
+    @admin.display(description="Заведений")
+    def venues(self, obj):
+        return obj.restaurants.count()
+
+
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display  = ("id", "name_ru", "slug", "place_category", "rating", "is_active")
+    list_display  = ("id", "name_ru", "slug", "place_category", "cuisines", "rating", "is_active")
     list_editable = ("rating",)
     search_fields = ("name_ru", "slug")
-    list_filter   = ("is_active", "place_category")
+    list_filter   = ("is_active", "place_category", "food_categories")
     ordering      = ("-rating",)
+    filter_horizontal = ("food_categories",)
+
+    @admin.display(description="Кухня")
+    def cuisines(self, obj):
+        return ", ".join(c.name_ru for c in obj.food_categories.all()) or "—"
+
+    def save_model(self, request, obj, form, change):
+        # Запоминаем, что было, чтобы отличить ручную правку категорий от
+        # сохранения заведения по другому поводу.
+        self._cats_before = (set(obj.food_categories.values_list("id", flat=True))
+                             if obj.pk else set())
+        super().save_model(request, obj, form, change)
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        obj = form.instance
+        after = set(obj.food_categories.values_list("id", flat=True))
+        if after != getattr(self, "_cats_before", set()):
+            # Человек поправил категории руками — алгоритм больше их не трогает.
+            Restaurant.objects.filter(pk=obj.pk).update(food_categories_auto=False)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("food_categories")
 
     fieldsets = (
         (None, {"fields": (
             ("name_ru", "name_ky", "name_en"),
             ("slug", "place_category"),
+            "food_categories",
+            "food_categories_auto",
             ("logo", "cover"),
             ("is_active", "rating"),
         )}),

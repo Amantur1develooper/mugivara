@@ -404,7 +404,9 @@
     background:rgba(251,251,253,.5);
     -webkit-backdrop-filter:blur(10px) saturate(1.1); backdrop-filter:blur(10px) saturate(1.1);
     border-bottom:1px solid var(--hair);
-    padding:clamp(118px,17vh,188px) 24px clamp(58px,10vh,112px);
+    /* Снизу отступ меньше верхнего: под шапкой сразу идёт полоса
+       категорий, и большой зазор только отодвигал её за экран. */
+    padding:clamp(118px,17vh,188px) 24px clamp(30px,4.5vh,54px);
   }
   body.kg-ethno .hero-bg {
     background:radial-gradient(ellipse 58% 48% at 50% 0%, rgba(255,77,28,.11), transparent 72%);
@@ -557,7 +559,24 @@
   body.kg-ethno .ad-banner { border-radius:24px; box-shadow:0 2px 16px rgba(0,0,0,.06); }
   body.kg-ethno .ad-banner__btn { font-family:var(--sf); font-weight:500; border-radius:980px; }
 
+  /* ── Раздел «Еда» ──
+     Заголовка у раздела нет: «Еда» и так написана в навигации сверху.
+     Поэтому отступ сверху меньше, чем у разделов с крупным h2. */
+  .food-top { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+  body.kg-ethno #restaurants .sec-wrap { padding-top: clamp(34px, 5vw, 58px); }
+
+  /* ── Раздел «Еда»: сетка заведений и пустой фильтр ── */
+  .food-empty {
+    padding: 28px 20px;
+    text-align: center;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .food-empty a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  #restaurants .rl-grid { margin-top: 2px; }
 </style>
+{% include "public_site/_food_cat_styles.html" %}
+{% include "public_site/_food_card_styles.html" %}
 {% endblock %}
 
 
@@ -635,33 +654,23 @@
 {% if restaurant_cards %}
 <section id="restaurants">
   <div class="sec-wrap">
-    <div class="sec-head">
-      <div>
-        <div class="sec-tag">{% trans "Еда и напитки" %}</div>
-        <h2 class="sec-title">{% trans "Еда" %}</h2>
-      </div>
+    <div class="food-top">
       <a href="{% url 'public_site:restaurants_list' %}" class="sec-all">{% trans "Все заведения →" %}</a>
     </div>
 
-    <div class="cards-grid-2">
-      {% for card in restaurant_cards %}
-      <a href="{% url 'public_site:restaurant_contacts' card.obj.slug %}" class="biz-card">
-        <div class="biz-img">
-          {% if card.obj.cover %}
-            <img src="{{ card.obj.cover.url }}" alt="{% t card.obj 'name' %}" loading="lazy">
-          {% elif card.obj.logo %}
-            <img src="{{ card.obj.logo.url }}" alt="{% t card.obj 'name' %}" loading="lazy">
-          {% else %}
-            <div class="biz-img-ph">🍽️</div>
-          {% endif %}
-          <div class="biz-overlay"></div>
-          <div class="biz-badge {% if card.is_open %}badge-open{% else %}badge-closed{% endif %}">
-            {% if card.is_open %}{% trans "● Открыто" %}{% else %}{% trans "● Закрыто" %}{% endif %}
-          </div>
-          <div class="biz-name-over">{% t card.obj 'name' %}</div>
-        </div>
-      </a>
+    {% include "public_site/_food_icons.html" %}
+    {% url 'public_site:restaurants_list' as cat_base_url %}
+    {% include "public_site/_food_cats.html" %}
+
+    <div class="rl-grid" id="foodGrid">
+      {% for c in restaurant_cards %}
+        {% include "public_site/_food_card.html" %}
       {% endfor %}
+    </div>
+
+    <div id="foodEmpty" class="food-empty" hidden>
+      {% trans "В этой категории пока нет заведений." %}
+      <a href="{% url 'public_site:restaurants_list' %}">{% trans "Смотреть все →" %}</a>
     </div>
   </div>
 </section>
@@ -1747,6 +1756,49 @@ function hmShowRouteCard(p, distM, durMin) {
   let startY = 0;
   sheet.addEventListener('touchstart', e => startY = e.touches[0].clientY, { passive: true });
   sheet.addEventListener('touchend',   e => { if (e.changedTouches[0].clientY - startY > 60) closeSheet(); }, { passive: true });
+})();
+</script>
+
+<script>
+/* Категории кухни на главной. Ссылки настоящие (ведут на каталог с
+   ?cat=…), но если скрипт работает — фильтруем на месте: главная
+   тяжёлая, перезагружать её ради одной полоски незачем. */
+(function () {
+  const strip = document.querySelector('#restaurants .fcat-strip');
+  const grid  = document.getElementById('foodGrid');
+  const empty = document.getElementById('foodEmpty');
+  const seeAll = document.querySelector('#restaurants .sec-all');
+  if (!strip || !grid) return;
+
+  const allHref = seeAll ? seeAll.getAttribute('href') : '';
+  const cards = Array.from(grid.querySelectorAll('.rc'));
+  const chips = Array.from(strip.querySelectorAll('.fcat'));
+
+  function slugOf(a) {
+    const m = (a.getAttribute('href') || '').match(/[?&]cat=([^&]+)/);
+    return m ? decodeURIComponent(m[1]) : '';
+  }
+
+  function apply(slug) {
+    let shown = 0;
+    cards.forEach(card => {
+      const list = (card.dataset.cats || '').split(' ');
+      const ok = !slug || list.indexOf(slug) !== -1;
+      card.hidden = !ok;
+      if (ok) shown++;
+    });
+    if (empty) empty.hidden = shown > 0;
+    chips.forEach(ch => ch.classList.toggle('on', slugOf(ch) === slug));
+    if (seeAll && allHref) {
+      seeAll.setAttribute('href', slug ? allHref + '?cat=' + encodeURIComponent(slug) : allHref);
+    }
+  }
+
+  chips.forEach(ch => ch.addEventListener('click', e => {
+    e.preventDefault();
+    const slug = slugOf(ch);
+    apply(ch.classList.contains('on') ? '' : slug);
+  }));
 })();
 </script>
 
