@@ -67,5 +67,20 @@
             <span class="rc-pill">🥡 {% trans "Самовывоз" %}</span>
           {% endif %}
         </div>
+
+        {% if c.dish %}
+        <div class="rc-dish">
+          <span class="rc-dish-photo">
+            {% if c.dish.item.photo %}
+              <img src="{{ c.dish.item.photo.url }}" alt="" loading="lazy" width="38" height="38">
+            {% else %}🍽{% endif %}
+          </span>
+          <span class="rc-dish-text">
+            <span class="rc-dish-label">{% trans "Фирменное" %}</span>
+            <span class="rc-dish-name">{% t c.dish.item "name" %}</span>
+          </span>
+          <span class="rc-dish-price">{{ c.dish.price_from|floatformat:0 }}</span>
+        </div>
+        {% endif %}
       </div>
     </a>

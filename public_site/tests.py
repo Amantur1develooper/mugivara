@@ -215,3 +215,103 @@ class TaggerWordFormsTests(TestCase):
         self.assertIn("grill", pick(analyse("Булат Стейки", [], [])))
         dishes = [f"Стейк {i}" for i in range(10)] + [f"Блюдо {i}" for i in range(30)]
         self.assertIn("grill", pick(analyse("Кафе", [], dishes)))
+
+
+class SandwichCategoryTests(TestCase):
+    """Сэндвичные: название часто пишут с опечаткой, меню — обычное."""
+
+    def test_by_dishes(self):
+        dishes = [f"Сэндвич {i}" for i in range(8)] + [f"Блюдо {i}" for i in range(40)]
+        self.assertIn("sandwiches", pick(analyse("Кафе", [], dishes)))
+
+    def test_by_playful_name(self):
+        for name in ("SONWICH", "Wichcraft", "Сэндвич Хаус"):
+            self.assertIn("sandwiches", pick(analyse(name, [], [])), name)
+
+    def test_unrelated_name_gets_nothing(self):
+        """Проверка, что «~» не превратился в «совпадает со всем»."""
+        self.assertNotIn("sandwiches", pick(analyse("Кафе Виктория", [], [])))
+        self.assertNotIn("sandwiches", pick(analyse("Чайхана Ала-Тоо", [], [])))
+
+    def test_plain_patterns_keep_word_boundary(self):
+        """Появление «~» не должно было ослабить обычные правила."""
+        self.assertNotIn("bars", pick(analyse("Баракат кафеси", [], [])))
+
+    def test_icon_exists(self):
+        import io
+        h = io.open("templates/public_site/_food_icons.html", encoding="utf-8").read()
+        self.assertIn('id="fc-sandwich"', h)
+
+
+class FeaturedDishTests(TestCase):
+    """Блюдо-визитка: выбор заведения важнее статистики, статистика — фото."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from catalog.models import BranchItem
+        cls.rest = Restaurant.objects.create(name_ru="Тест", slug="t-dish", rating=5)
+        cls.branch = Branch.objects.create(restaurant=cls.rest, name_ru="Центр")
+        cls.a = Item.objects.create(restaurant=cls.rest, name_ru="Лагман")
+        cls.b = Item.objects.create(restaurant=cls.rest, name_ru="Плов")
+        cls.bi_a = BranchItem.objects.create(branch=cls.branch, item=cls.a, price=300)
+        cls.bi_b = BranchItem.objects.create(branch=cls.branch, item=cls.b, price=250)
+
+    def _featured(self):
+        from public_site.cards import featured_dishes
+        return featured_dishes([self.rest.id]).get(self.rest.id)
+
+    def _order(self, item, times):
+        from orders.models import Order, OrderItem
+        for _ in range(times):
+            o = Order.objects.create(branch=self.branch, total_amount=0)
+            OrderItem.objects.create(order=o, item=item, qty=1, line_total=0)
+
+    def test_signature_wins(self):
+        self._order(self.b, 20)           # статистика говорит «Плов»
+        self.bi_a.is_signature = True     # а заведение выбрало «Лагман»
+        self.bi_a.save(update_fields=["is_signature"])
+        self.assertEqual(self._featured(), self.bi_a)
+
+    def test_most_ordered_when_nothing_chosen(self):
+        self._order(self.a, 3)
+        self._order(self.b, 9)
+        self.assertEqual(self._featured(), self.bi_b)
+
+    def test_cancelled_orders_do_not_count(self):
+        from orders.models import Order, OrderItem
+        self._order(self.a, 4)
+        for _ in range(30):
+            o = Order.objects.create(branch=self.branch, total_amount=0,
+                                     status=Order.Status.CANCELLED)
+            OrderItem.objects.create(order=o, item=self.b, qty=1, line_total=0)
+        self.assertEqual(self._featured(), self.bi_a)
+
+    def test_unavailable_dish_is_not_shown(self):
+        """Снятое с продажи блюдо на витрину не попадает."""
+        self.bi_b.is_signature = True
+        self.bi_b.is_available = False
+        self.bi_b.save(update_fields=["is_signature", "is_available"])
+        self._order(self.a, 5)
+        self.assertEqual(self._featured(), self.bi_a)
+
+    def test_nothing_to_show_is_fine(self):
+        from catalog.models import BranchItem
+        BranchItem.objects.all().delete()
+        self.assertIsNone(self._featured())
+
+
+class HomeShowcaseTests(TestCase):
+    """Главная — витрина: пятнадцать лучших по рейтингу."""
+
+    @classmethod
+    def setUpTestData(cls):
+        for i in range(20):
+            r = Restaurant.objects.create(name_ru=f"Кафе {i:02}", slug=f"t-show-{i}",
+                                          rating=i / 4)
+            Branch.objects.create(restaurant=r, name_ru="Центр")
+
+    def test_only_fifteen_best(self):
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertEqual(h.count('class="rc" data-cats'), 15)
+        self.assertIn("Кафе 19", h)     # лучший по рейтингу
+        self.assertNotIn("Кафе 00", h)  # худший не попал

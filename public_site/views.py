@@ -1,7 +1,7 @@
 from collections import Counter
 from django.db.models import Q, F
 from core.models import FoodCategory, Restaurant, Branch
-from public_site.cards import build_restaurant_cards
+from public_site.cards import build_restaurant_cards, featured_dishes
 from catalog import serving
 from catalog.models import (BranchCategory, BranchCategoryItem, BranchItem,
                             DishConstructor)
@@ -239,17 +239,19 @@ def home(request):
     from metalwork.models import MetalCompany
 
     # ── РЕСТОРАНЫ ────────────────────────────────────────────────────────────
-    # Берём с запасом: раздел «Еда» фильтруется по категориям прямо на
-    # странице, без перезагрузки, поэтому карточки должны быть уже здесь.
-    # Фото в карточках ленивые, поэтому лишние строки сетки ничего не грузят.
+    # Витрина, а не каталог: пятнадцать лучших по рейтингу. Весь список —
+    # по ссылке «Все заведения», там же работает фильтр по кухне.
     top_restaurants = list(
         Restaurant.objects
         .filter(is_active=True, branches__is_active=True)
         .distinct()
         .prefetch_related("branches", "food_categories")
-        .order_by("-rating", "name_ru")[:40]
+        .order_by("-rating", "name_ru")[:15]
     )
-    restaurant_cards = build_restaurant_cards(top_restaurants)
+    restaurant_cards = build_restaurant_cards(
+        top_restaurants,
+        featured=featured_dishes([r.id for r in top_restaurants]),
+    )
 
     food_counts = Counter(sl for c in restaurant_cards for sl in c["cat_slugs"].split())
     food_cats = [c for c in FoodCategory.objects.filter(is_active=True)

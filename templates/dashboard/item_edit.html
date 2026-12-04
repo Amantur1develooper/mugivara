@@ -326,6 +326,23 @@
         </div>
 
         <div class="db-form-group">
+          <label class="db-label">⭐ Фирменное блюдо</label>
+          <div style="display:flex;align-items:center;gap:10px;margin-top:4px">
+            <label class="db-switch">
+              <input type="checkbox" name="is_signature" {% if bi.is_signature %}checked{% endif %}>
+              <span class="db-switch-slider"></span>
+            </label>
+            <span style="font-size:13px;color:var(--text2);">Показывать это блюдо на главной Webordo</span>
+          </div>
+          <div class="db-hint">
+            На главной рядом с вашим заведением показывается одно блюдо —
+            визитная карточка. Отметьте самое своё; отметка снимется с
+            предыдущего. Если не отметить ничего, блюдо подберётся само —
+            по заказам.
+          </div>
+        </div>
+
+        <div class="db-form-group">
           <label class="db-label">КБЖУ на порцию (необязательно)</label>
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
             <input class="db-input" name="calories" type="number" min="0" placeholder="Ккал" value="{{ item.calories|default:'' }}">

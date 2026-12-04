@@ -6,8 +6,10 @@
 """
 
 
-def build_restaurant_cards(restaurants):
+def build_restaurant_cards(restaurants, featured=None):
     """[{obj, is_open, has_delivery, …}] по готовому queryset'у.
+
+    featured — {restaurant_id: BranchItem}, блюдо-визитка для витрины.
 
     Ожидает, что филиалы уже подтянуты через prefetch_related("branches"),
     иначе на каждое заведение уйдёт отдельный запрос.
@@ -59,8 +61,96 @@ def build_restaurant_cards(restaurants):
             "cover": cover,
             "promo_photo": promo_photo,
             "cats": cats,
+            "dish": (featured or {}).get(r.id),
             "rating_ok": rating_ok,
             # Для фильтра на клиенте: класть в data-атрибут карточки.
             "cat_slugs": " ".join(c.slug for c in cats),
         })
     return cards
+
+
+# ── Блюдо-визитка для витрины ───────────────────────────────────────────────
+
+def featured_dishes(restaurant_ids, days=60):
+    """{restaurant_id: BranchItem} — чем заведение представлено на главной.
+
+    Порядок выбора:
+      1. блюдо, отмеченное в кабинете как фирменное;
+      2. иначе — самое заказываемое за последние `days` дней;
+      3. иначе — блюдо с фотографией и меткой («Хит», «Новинка»);
+      4. иначе — просто блюдо с фотографией.
+
+    Три запроса на всю витрину, независимо от числа заведений: карточек
+    на главной полтора десятка, и каждой лезть в базу отдельно нельзя.
+    """
+    from datetime import timedelta
+
+    from django.db.models import Count
+    from django.utils import timezone
+
+    from catalog.models import BranchItem
+    from orders.models import Order, OrderItem
+
+    ids = list(restaurant_ids)
+    if not ids:
+        return {}
+
+    base = (BranchItem.objects
+            .filter(branch__restaurant_id__in=ids, branch__is_active=True,
+                    is_available=True)
+            .select_related("item", "branch")
+            # Цену на витрине берём через price_from, а он спрашивает
+            # размеры. Без этого каждое блюдо лезло бы в базу отдельно.
+            .prefetch_related("sizes"))
+
+    out = {}
+
+    # 1. Выбор заведения
+    for bi in base.filter(is_signature=True):
+        out.setdefault(bi.branch.restaurant_id, bi)
+
+    rest = [r for r in ids if r not in out]
+    if not rest:
+        return out
+
+    # 2. Самое заказываемое. Считаем по позициям заказов за период: блюдо,
+    # которое берут чаще всего, и есть «лучшее» без чьей-либо оценки.
+    since = timezone.now() - timedelta(days=days)
+    popular = {}
+    rows = (OrderItem.objects
+            .filter(order__branch__restaurant_id__in=rest,
+                    order__created_at__gte=since)
+            .exclude(order__status=Order.Status.CANCELLED)
+            .values("order__branch__restaurant_id", "item_id")
+            .annotate(n=Count("id"))
+            .order_by("-n")[:600])
+    for row in rows:
+        popular.setdefault(row["order__branch__restaurant_id"], row["item_id"])
+
+    if popular:
+        by_item = {}
+        for bi in base.filter(item_id__in=set(popular.values())):
+            by_item.setdefault((bi.branch.restaurant_id, bi.item_id), bi)
+        for rid, item_id in popular.items():
+            bi = by_item.get((rid, item_id))
+            if bi:
+                out.setdefault(rid, bi)
+
+    rest = [r for r in ids if r not in out]
+    if not rest:
+        return out
+
+    # 3–4. Остальным — блюдо с фотографией, помеченные вперёд.
+    fallback = (base.filter(branch__restaurant_id__in=rest)
+                .exclude(item__photo="")
+                .exclude(item__photo=None)
+                .order_by("sort_order", "id"))
+    labelled, plain = {}, {}
+    for bi in fallback:
+        rid = bi.branch.restaurant_id
+        (labelled if bi.label.strip() else plain).setdefault(rid, bi)
+    for rid in rest:
+        bi = labelled.get(rid) or plain.get(rid)
+        if bi:
+            out[rid] = bi
+    return out

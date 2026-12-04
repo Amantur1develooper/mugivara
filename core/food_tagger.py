@@ -56,6 +56,16 @@ RULES = [
          # Корень, а не слово целиком: иначе «Шаурмы» и «Шаурмак» мимо.
          kw=["шаурм", "шаверм", "донер", "дöner", "в лаваше"]),
 
+    dict(slug="sandwiches", name_ru="Сэндвичи", name_ky="Сэндвичтер",
+         name_en="Sandwiches", icon_key="sandwich", color="#16A34A", sort_order=65,
+         # «~» — искать где угодно: сэндвичные любят писать название с
+         # опечаткой («SONWICH»), и по началу слова такое не поймать.
+         name_kw=["сэндвич", "сендвич", "сандвич", "~wich", "subway", "панини",
+                  "бутерброд"],
+         kw=["сэндвич", "сендвич", "сандвич", "sandwich", "панини", "чиабатт",
+             "багет", "сабвей", "бутерброд", "тортилья", "буррито", "кесадиль",
+             "клаб-сэндвич", "крок-месье"]),
+
     dict(slug="pizza", name_ru="Пицца", name_ky="Пицца",
          name_en="Pizza", icon_key="pizza", color="#E11D48", sort_order=70,
          name_kw=["пицц", "pizz"],
@@ -122,8 +132,19 @@ def _norm(text):
 
 def _name_hit(name, patterns):
     """Совпадение с начала слова: «пицц» ловит «Пиццбург», но «бар» не
-    должен ловить «Баракат» — для таких слов в правиле стоит \b."""
-    return any(re.search(r"\b" + p, name) for p in (_norm(x) for x in patterns))
+    должен ловить «Баракат» — для таких слов в правиле стоит \b.
+
+    Шаблон с «~» в начале ищется где угодно внутри слова: заведения любят
+    играть с написанием («SONWICH», «Wichcraft»), и начало слова там не
+    помогает.
+    """
+    for p in (_norm(x) for x in patterns):
+        if p.startswith("~"):
+            if p[1:] in name:
+                return True
+        elif re.search(r"\b" + p, name):
+            return True
+    return False
 
 
 def analyse(venue_name, section_names, dish_names, has_hall=False):

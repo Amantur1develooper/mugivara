@@ -1263,6 +1263,7 @@ def item_edit(request, branch_item_id):
             bi.old_price = None
         bi.promo_label = request.POST.get("promo_label", "").strip()[:20]
         bi.label = request.POST.get("label", "").strip()[:20]
+        bi.is_signature = request.POST.get("is_signature") == "on"
 
         bi.is_available = request.POST.get("is_available") == "on"
         # «Только в зале» — блюдо скрыто из онлайн-меню (доставка/самовывоз),
@@ -1279,8 +1280,14 @@ def item_edit(request, branch_item_id):
 
         item.save()
         bi.save(update_fields=["price", "old_price", "promo_label", "label",
-                               "is_available", "delivery_available",
+                               "is_signature", "is_available", "delivery_available",
                                "available_from", "available_to", "updated_at"])
+
+        # Фирменное блюдо у филиала одно: иначе непонятно, чем заведение
+        # представлено на главной.
+        if bi.is_signature:
+            BranchItem.objects.filter(branch=branch, is_signature=True).exclude(
+                id=bi.id).update(is_signature=False)
 
         # Update category assignment
         new_cat_id = request.POST.get("branch_category_id", "").strip()

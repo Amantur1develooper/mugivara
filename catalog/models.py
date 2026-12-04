@@ -253,6 +253,13 @@ class BranchItem(ServingWindowMixin, TimeStampedModel):
         help_text="Например «Хит», «Новинка», «Острое». Показывается без скидки; "
                   "если запущена акция, бейдж акции важнее.",
     )
+    # Что показать на витрине платформы рядом с заведением. Если никто
+    # ничего не отметил, блюдо подбирается само — см. public_site/cards.py.
+    is_signature = models.BooleanField(
+        "Фирменное блюдо", default=False,
+        help_text="Этим блюдом заведение представлено на главной Webordo. "
+                  "Отмечайте одно — самое своё.",
+    )
 
     class Meta:
         verbose_name = "Блюдо Филиал"

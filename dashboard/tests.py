@@ -163,3 +163,55 @@ class PosSizesTests(TestCase):
             reverse("dashboard:pos_live_orders", args=[self.branch.id])).json()
         names = [i["name"] for o in d["orders"] for i in o["items"]]
         self.assertIn("Маргарита (40 см)", names)
+
+
+class SignatureDishTests(TestCase):
+    """Фирменное блюдо отмечается в кабинете, и оно у филиала одно."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_superuser(
+            username="owner", email="o@example.com", password="x")
+        rest = Restaurant.objects.create(name_ru="Тест", slug="t-signature")
+        cls.branch = Branch.objects.create(restaurant=rest, name_ru="Центр")
+        cls.a = BranchItem.objects.create(
+            branch=cls.branch, price=300,
+            item=Item.objects.create(restaurant=rest, name_ru="Лагман"))
+        cls.b = BranchItem.objects.create(
+            branch=cls.branch, price=250,
+            item=Item.objects.create(restaurant=rest, name_ru="Плов"))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def _save(self, bi, signature):
+        data = {"name_ru": bi.item.name_ru, "price": str(int(bi.price)),
+                "is_available": "on"}
+        if signature:
+            data["is_signature"] = "on"
+        r = self.client.post(
+            reverse("dashboard:item_edit", args=[bi.id]), data)
+        self.assertIn(r.status_code, (200, 302), r.status_code)
+
+    def test_checkbox_is_on_the_page(self):
+        h = self.client.get(
+            reverse("dashboard:item_edit", args=[self.a.id])).content.decode()
+        self.assertIn('name="is_signature"', h)
+        self.assertIn("Фирменное блюдо", h)
+
+    def test_mark_and_unmark(self):
+        self._save(self.a, True)
+        self.a.refresh_from_db()
+        self.assertTrue(self.a.is_signature)
+
+        self._save(self.a, False)
+        self.a.refresh_from_db()
+        self.assertFalse(self.a.is_signature)
+
+    def test_only_one_per_branch(self):
+        """Отметили второе — с первого отметка снимается."""
+        self._save(self.a, True)
+        self._save(self.b, True)
+        self.a.refresh_from_db(); self.b.refresh_from_db()
+        self.assertFalse(self.a.is_signature)
+        self.assertTrue(self.b.is_signature)
