@@ -2,7 +2,10 @@
 <style>
   .fcat-strip {
     display: flex;
-    justify-content: safe center;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
     gap: 10px;
     overflow-x: auto;
     padding: 2px 0 10px;
@@ -56,20 +59,24 @@
   }
   .fcat.on .fcat-lbl { color: var(--text); font-weight: 700; }
 
-  /* Сколько заведений в категории: иначе непонятно, стоит ли нажимать */
+  /* Сколько заведений в категории: иначе непонятно, стоит ли нажимать.
+     Фон обязательно приглушаем чёрным: у «Завтраков» и «Бургеров» цвет
+     жёлтый, и белая цифра на чистом цвете категории не читалась. */
   .fcat-num {
     position: absolute;
-    top: 6px; right: 10px;
-    min-width: 18px;
+    top: 5px; right: 8px;
+    min-width: 19px;
     padding: 1px 5px;
     border-radius: 100px;
-    background: color-mix(in srgb, var(--fc, var(--accent)) 90%, #000 0%);
+    background: color-mix(in srgb, var(--fc, var(--accent)) 55%, #1A1A1A);
+    box-shadow: 0 0 0 2px var(--bg);
     color: #fff;
-    font-size: 9.5px;
+    font-size: 10px;
     font-weight: 800;
     line-height: 15px;
     text-align: center;
   }
+  .fcat:hover .fcat-num, .fcat.on .fcat-num { box-shadow: 0 0 0 2px var(--card); }
 
   /* На ПК полоса переносится по строкам: горизонтальная прокрутка без
      видимого ползунка мышью не управляется. */
@@ -87,9 +94,15 @@
   }
   @media (max-width: 700px) {
     /* На телефоне полоса едет от края до края экрана, как в приложениях */
+    /* Во всю ширину экрана: авто-поля и fit-content здесь только мешают */
     .fcat-strip {
+      width: auto; max-width: none;
       margin-left: -12px; margin-right: -12px;
       padding-left: 12px; padding-right: 12px;
+      /* Прилипание отсчитывается от края содержимого, а не от отступа:
+         без этой строки полоса при загрузке сама прокручивалась на 12px
+         и первая категория наполовину уезжала за левый край. */
+      scroll-padding-left: 12px;
       gap: 6px;
     }
     .fcat { width: 76px; padding: 8px 2px 7px; gap: 6px; }
@@ -97,13 +110,16 @@
     .fcat-ico svg { width: 29px; height: 29px; }
     .fcat-ico img { width: 38px; height: 38px; }
     .fcat-lbl { font-size: 10.5px; }
-    .fcat-num { top: 3px; right: 6px; font-size: 9px; line-height: 14px; }
+    .fcat-num { top: 2px; right: 4px; font-size: 9.5px; line-height: 14px; min-width: 17px; }
   }
 
   /* ── Быстрые фильтры ── */
   .ffil-row {
     display: flex;
-    justify-content: safe center;
+    width: fit-content;
+    max-width: 100%;
+    margin-left: auto;
+    margin-right: auto;
     gap: 8px;
     overflow-x: auto;
     padding-bottom: 4px;
@@ -137,6 +153,7 @@
 
   @media (max-width: 700px) {
     .ffil-row {
+      width: auto; max-width: none;
       margin-left: -12px; margin-right: -12px;
       padding-left: 12px; padding-right: 12px;
       gap: 6px; margin-bottom: 14px;

@@ -413,3 +413,34 @@ class QuickFilterTests(TestCase):
         h = self.client.get(reverse("public_site:restaurants_list"),
                             {"delivery": "1", "cat": "pizza"}).content.decode()
         self.assertIn("open_now=1&amp;delivery=1", h)
+
+
+class CatalogueShowcaseTests(TestCase):
+    """Каталог показывает те же карточки, что и главная.
+
+    Раньше /restaurants/ собирал карточки без блюда-визитки: на главной
+    у заведения было фото еды, а в каталоге — размытый логотип.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        from catalog.models import BranchItem
+        cls.rest = Restaurant.objects.create(name_ru="Чайхана", slug="t-cat-dish",
+                                             rating=4.8)
+        cls.branch = Branch.objects.create(restaurant=cls.rest, name_ru="Центр")
+        cls.item = Item.objects.create(restaurant=cls.rest, name_ru="Казан-кебаб")
+        BranchItem.objects.create(branch=cls.branch, item=cls.item, price=420,
+                                  is_signature=True)
+
+    def test_signature_dish_is_on_the_card(self):
+        h = self.client.get(reverse("public_site:restaurants_list")).content.decode()
+        self.assertIn("Казан-кебаб", h)
+        self.assertIn("rc-dish", h)
+
+    def test_promo_code_is_not_shown(self):
+        """Промокод убран с витрины — как и на главной."""
+        from core.models import PromoCode
+        PromoCode.objects.create(branch=self.branch, code="CATALOG10",
+                                 discount_value=10, is_active=True)
+        h = self.client.get(reverse("public_site:restaurants_list")).content.decode()
+        self.assertNotIn("CATALOG10", h)

@@ -484,8 +484,14 @@ def restaurants_list(request):
     if q:
         qs = qs.filter(Q(name_ru__icontains=q) | Q(name_ky__icontains=q) | Q(name_en__icontains=q))
 
-    cards = build_restaurant_cards(qs, offers=restaurant_offers(
-        [r.id for r in qs]))
+    # Блюдо-визитка нужна и здесь: каталог показывает те же карточки, что
+    # и главная, а без блюда у карточки вместо еды размытый логотип.
+    _ids = [r.id for r in qs]
+    cards = build_restaurant_cards(
+        qs,
+        featured=featured_dishes(_ids),
+        offers=restaurant_offers(_ids),
+    )
     promo_cards = [c for c in cards if c["promo_photo"]]
 
     if open_now:
