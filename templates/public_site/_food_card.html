@@ -1,6 +1,9 @@
 {% load i18n i18n_attrs l10n %}
 {% comment %}Одна карточка заведения. Ожидает c — словарь из public_site/cards.py.{% endcomment %}
     <a class="rc" data-cats="{{ c.cat_slugs }}"
+       data-open="{% if c.is_open %}1{% else %}0{% endif %}"
+       data-delivery="{% if c.has_delivery %}1{% else %}0{% endif %}"
+       data-free="{% if c.free_delivery_from %}1{% else %}0{% endif %}"
        href="{% url 'public_site:restaurant_contacts' c.obj.slug %}">
 
       {# ── ШАПКА: обложка, а если её нет — размытый логотип ── #}
@@ -17,6 +20,9 @@
         </span>
         {% if c.rating_ok %}
         <span class="rc-rating">★ {{ c.obj.rating|floatformat:"-1" }}</span>
+        {% endif %}
+        {% if c.discount %}
+        <span class="rc-sale">−{{ c.discount }}%</span>
         {% endif %}
       </div>
 
@@ -65,6 +71,9 @@
             {% endif %}
           {% else %}
             <span class="rc-pill">🥡 {% trans "Самовывоз" %}</span>
+          {% endif %}
+          {% if c.promo %}
+            <span class="rc-pill promo">🏷 {{ c.promo }}</span>
           {% endif %}
         </div>
 

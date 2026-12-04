@@ -350,13 +350,6 @@
                placeholder="{% trans 'Поиск ресторана...' %}" autocomplete="off">
       </div>
 
-      <label class="rl-open-label">
-        <input type="checkbox" name="open_now" value="1" {% if open_now %}checked{% endif %}
-               onchange="this.form.submit()">
-        <span class="rl-toggle"></span>
-        {% trans "Открыто сейчас" %}
-      </label>
-
       <button class="rl-submit" type="submit">{% trans "Найти" %}</button>
     </form>
   </div>
@@ -416,6 +409,7 @@
   {% include "public_site/_food_icons.html" %}
   {% url 'public_site:restaurants_list' as cat_base_url %}
   {% include "public_site/_food_cats.html" %}
+  {% include "public_site/_food_filters.html" %}
 
   {# ── GRID ── #}
   <div class="rl-grid">

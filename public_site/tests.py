@@ -315,3 +315,101 @@ class HomeShowcaseTests(TestCase):
         self.assertEqual(h.count('class="rc" data-cats'), 15)
         self.assertIn("Кафе 19", h)     # лучший по рейтингу
         self.assertNotIn("Кафе 00", h)  # худший не попал
+
+
+class OffersTests(TestCase):
+    """Скидка и промокод на карточке."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from catalog.models import BranchItem
+        cls.rest = Restaurant.objects.create(name_ru="Тест", slug="t-offers", rating=4)
+        cls.branch = Branch.objects.create(restaurant=cls.rest, name_ru="Центр")
+        BranchItem.objects.create(
+            branch=cls.branch, price=700, old_price=1000,   # −30 %
+            item=Item.objects.create(restaurant=cls.rest, name_ru="Пицца"))
+        BranchItem.objects.create(
+            branch=cls.branch, price=900, old_price=1000,   # −10 %
+            item=Item.objects.create(restaurant=cls.rest, name_ru="Салат"))
+
+    def _offers(self):
+        from public_site.cards import restaurant_offers
+        return restaurant_offers([self.rest.id]).get(self.rest.id, {})
+
+    def test_biggest_discount_wins(self):
+        self.assertEqual(self._offers()["discount"], 30)
+
+    def test_sold_out_dish_does_not_count(self):
+        from catalog.models import BranchItem
+        BranchItem.objects.filter(price=700).update(is_available=False)
+        self.assertEqual(self._offers()["discount"], 10)
+
+    def test_promo_shown(self):
+        from core.models import PromoCode
+        PromoCode.objects.create(branch=self.branch, code="SALE20",
+                                 discount_type="percent", discount_value=20)
+        self.assertEqual(self._offers()["promo"], "SALE20")
+
+    def test_expired_and_used_up_promos_hidden(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from core.models import PromoCode
+        PromoCode.objects.create(branch=self.branch, code="OLD",
+                                 discount_type="percent", discount_value=50,
+                                 valid_until=timezone.localdate() - timedelta(days=1))
+        PromoCode.objects.create(branch=self.branch, code="DONE",
+                                 discount_type="percent", discount_value=40,
+                                 max_uses=5, used_count=5)
+        PromoCode.objects.create(branch=self.branch, code="OFF",
+                                 discount_type="percent", discount_value=30,
+                                 is_active=False)
+        self.assertNotIn("promo", self._offers())
+
+    def test_badge_on_the_page(self):
+        h = self.client.get(reverse("public_site:restaurants_list")).content.decode()
+        self.assertIn("−30%", h)
+
+
+class QuickFilterTests(TestCase):
+    """Быстрые фильтры: открыто, доставка, бесплатная доставка."""
+
+    @classmethod
+    def setUpTestData(cls):
+        def venue(name, slug, **branch_kwargs):
+            r = Restaurant.objects.create(name_ru=name, slug=slug, rating=4)
+            Branch.objects.create(restaurant=r, name_ru="Центр", **branch_kwargs)
+            return r
+
+        venue("Круглосуточная", "t-f-open", is_open_24h=True,
+              delivery_enabled=True, free_delivery_from=1000)
+        venue("С доставкой", "t-f-dlv", delivery_enabled=True)
+        venue("Без ничего", "t-f-none")
+
+    def _names(self, **params):
+        h = self.client.get(reverse("public_site:restaurants_list"),
+                            params).content.decode()
+        return {n for n in ("Круглосуточная", "С доставкой", "Без ничего")
+                if f">{n}</div>" in h}
+
+    def test_no_filters(self):
+        self.assertEqual(len(self._names()), 3)
+
+    def test_open_now(self):
+        self.assertEqual(self._names(open_now="1"), {"Круглосуточная"})
+
+    def test_delivery(self):
+        self.assertEqual(self._names(delivery="1"), {"Круглосуточная", "С доставкой"})
+
+    def test_free_delivery(self):
+        self.assertEqual(self._names(free="1"), {"Круглосуточная"})
+
+    def test_filters_combine(self):
+        self.assertEqual(self._names(delivery="1", free="1"), {"Круглосуточная"})
+
+    def test_links_keep_other_filters(self):
+        """Нажатие на одну пилюлю не должно сбрасывать остальные."""
+        h = self.client.get(reverse("public_site:restaurants_list"),
+                            {"delivery": "1", "cat": "pizza"}).content.decode()
+        self.assertIn("open_now=1&amp;delivery=1", h)

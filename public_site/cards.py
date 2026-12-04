@@ -6,10 +6,11 @@
 """
 
 
-def build_restaurant_cards(restaurants, featured=None):
+def build_restaurant_cards(restaurants, featured=None, offers=None):
     """[{obj, is_open, has_delivery, …}] по готовому queryset'у.
 
     featured — {restaurant_id: BranchItem}, блюдо-визитка для витрины.
+    offers   — {restaurant_id: {discount, promo}} из restaurant_offers().
 
     Ожидает, что филиалы уже подтянуты через prefetch_related("branches"),
     иначе на каждое заведение уйдёт отдельный запрос.
@@ -62,6 +63,8 @@ def build_restaurant_cards(restaurants, featured=None):
             "promo_photo": promo_photo,
             "cats": cats,
             "dish": (featured or {}).get(r.id),
+            "discount": (offers or {}).get(r.id, {}).get("discount") or 0,
+            "promo": (offers or {}).get(r.id, {}).get("promo") or "",
             "rating_ok": rating_ok,
             # Для фильтра на клиенте: класть в data-атрибут карточки.
             "cat_slugs": " ".join(c.slug for c in cats),
@@ -153,4 +156,57 @@ def featured_dishes(restaurant_ids, days=60):
         bi = labelled.get(rid) or plain.get(rid)
         if bi:
             out[rid] = bi
+    return out
+
+
+# ── Чем заведение заманивает прямо сейчас ───────────────────────────────────
+
+def restaurant_offers(restaurant_ids):
+    """{restaurant_id: {"discount": int, "promo": str}} — скидка и промокод.
+
+    Скидка — самая большая среди блюд в продаже. Промокод — любой
+    действующий. Два запроса на всю витрину.
+    """
+    from django.db.models import F
+    from django.utils import timezone
+
+    from catalog.models import BranchItem
+    from core.models import PromoCode
+
+    ids = list(restaurant_ids)
+    if not ids:
+        return {}
+
+    out = {}
+
+    # Максимальная скидка. Считаем в Python по той же формуле, что и на
+    # карточке блюда, — товаров по акции мало, строк будет немного.
+    rows = (BranchItem.objects
+            .filter(branch__restaurant_id__in=ids, branch__is_active=True,
+                    is_available=True, old_price__isnull=False,
+                    old_price__gt=F("price"))
+            .values_list("branch__restaurant_id", "price", "old_price"))
+    for rid, price, old in rows:
+        if not old:
+            continue
+        pct = int(round((1 - price / old) * 100))
+        if pct > out.get(rid, {}).get("discount", 0):
+            out.setdefault(rid, {})["discount"] = pct
+
+    # Промокод. Отбираем действующие: срок и лимит проверяем здесь же,
+    # чтобы не показать на витрине то, что на кассе уже не сработает.
+    today = timezone.localdate()
+    for pc in (PromoCode.objects
+               .filter(branch__restaurant_id__in=ids, branch__is_active=True,
+                       is_active=True)
+               .select_related("branch")
+               .order_by("-discount_value", "id")):
+        rid = pc.branch.restaurant_id
+        if out.get(rid, {}).get("promo"):
+            continue
+        if pc.valid_until and pc.valid_until < today:
+            continue
+        if pc.max_uses and pc.used_count >= pc.max_uses:
+            continue
+        out.setdefault(rid, {})["promo"] = pc.code
     return out

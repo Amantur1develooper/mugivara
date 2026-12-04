@@ -6,7 +6,7 @@
 {% endcomment %}
 {% if food_cats %}
 <div class="fcat-strip" role="navigation" aria-label="{% trans 'Категории кухни' %}">
-  <a class="fcat{% if not cat_slug %} on{% endif %}" href="{{ cat_base_url }}">
+  <a class="fcat{% if not cat_slug %} on{% endif %}" href="{{ url_all|default:cat_base_url }}">
     <span class="fcat-ico fcat-ico-all">
       <svg viewBox="0 0 48 48" aria-hidden="true">
         <circle cx="15" cy="15" r="8"/><circle cx="33" cy="15" r="8"/>
@@ -18,7 +18,7 @@
   {% for fc in food_cats %}
   <a class="fcat{% if cat_slug == fc.slug %} on{% endif %}"
      style="--fc:{{ fc.color }};--fc2:{{ fc.color_light }}"
-     href="{{ cat_base_url }}?cat={{ fc.slug }}">
+     href="{% if fc.url %}{{ fc.url }}{% else %}{{ cat_base_url }}?cat={{ fc.slug }}{% endif %}">
     <span class="fcat-ico">
       {% if fc.image %}
         <img src="{{ fc.image.url }}" alt="" loading="lazy" width="44" height="44">

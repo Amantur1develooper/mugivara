@@ -1,0 +1,15 @@
+{% load i18n %}
+{% comment %}
+Быстрые фильтры под полосой категорий. Ссылки настоящие — работают без
+JS и ими можно поделиться; на главной их перехватывает скрипт и
+фильтрует на месте.
+Ожидает f_open / f_delivery / f_free и url_open / url_delivery / url_free.
+{% endcomment %}
+<div class="ffil-row">
+  <a class="ffil{% if f_open %} on{% endif %}" href="{{ url_open }}" data-flag="open">
+    <span class="ffil-ico">🟢</span>{% trans "Открыто" %}</a>
+  <a class="ffil{% if f_delivery %} on{% endif %}" href="{{ url_delivery }}" data-flag="delivery">
+    <span class="ffil-ico">🚚</span>{% trans "Доставка" %}</a>
+  <a class="ffil{% if f_free %} on{% endif %}" href="{{ url_free }}" data-flag="free">
+    <span class="ffil-ico">🎁</span>{% trans "Бесплатная доставка" %}</a>
+</div>

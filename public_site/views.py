@@ -1,7 +1,9 @@
 from collections import Counter
+from urllib.parse import quote
 from django.db.models import Q, F
 from core.models import FoodCategory, Restaurant, Branch
-from public_site.cards import build_restaurant_cards, featured_dishes
+from public_site.cards import (build_restaurant_cards, featured_dishes,
+                               restaurant_offers)
 from catalog import serving
 from catalog.models import (BranchCategory, BranchCategoryItem, BranchItem,
                             DishConstructor)
@@ -248,9 +250,11 @@ def home(request):
         .prefetch_related("branches", "food_categories")
         .order_by("-rating", "name_ru")[:15]
     )
+    _top_ids = [r.id for r in top_restaurants]
     restaurant_cards = build_restaurant_cards(
         top_restaurants,
-        featured=featured_dishes([r.id for r in top_restaurants]),
+        featured=featured_dishes(_top_ids),
+        offers=restaurant_offers(_top_ids),
     )
 
     food_counts = Counter(sl for c in restaurant_cards for sl in c["cat_slugs"].split())
@@ -467,6 +471,8 @@ def restaurants_list(request):
     """
     q        = (request.GET.get("q") or "").strip()
     open_now = request.GET.get("open_now") == "1"
+    f_delivery = request.GET.get("delivery") == "1"
+    f_free     = request.GET.get("free") == "1"
 
     qs = (
         Restaurant.objects
@@ -478,9 +484,16 @@ def restaurants_list(request):
     if q:
         qs = qs.filter(Q(name_ru__icontains=q) | Q(name_ky__icontains=q) | Q(name_en__icontains=q))
 
-    cards = [c for c in build_restaurant_cards(qs)
-             if not (open_now and not c["is_open"])]
+    cards = build_restaurant_cards(qs, offers=restaurant_offers(
+        [r.id for r in qs]))
     promo_cards = [c for c in cards if c["promo_photo"]]
+
+    if open_now:
+        cards = [c for c in cards if c["is_open"]]
+    if f_delivery:
+        cards = [c for c in cards if c["has_delivery"]]
+    if f_free:
+        cards = [c for c in cards if c["free_delivery_from"]]
 
     # Фильтр по кухне берём из адреса, а не с клиента: ссылкой
     # «вся восточная кухня» тогда можно поделиться.
@@ -494,11 +507,31 @@ def restaurants_list(request):
         cards = [c for c in cards if cat_slug in c["cat_slugs"].split()]
     else:
         cat_slug = ""
+    # Адреса для пилюль: каждая переключает свой признак, остальные
+    # сохраняет — иначе фильтры сбрасывали бы друг друга.
+    def _url(**changes):
+        params = {"q": q, "cat": cat_slug, "open_now": "1" if open_now else "",
+                  "delivery": "1" if f_delivery else "", "free": "1" if f_free else ""}
+        params.update(changes)
+        parts = [f"{k}={quote(str(v))}" for k, v in params.items() if v]
+        base = reverse("public_site:restaurants_list")
+        return f"{base}?{'&'.join(parts)}" if parts else base
+
+    for c in food_cats:
+        c.url = _url(cat=c.slug)
+
     return render(request, "public_site/restaurants_list.html", {
         "cards":       cards,
+        "url_all":     _url(cat=""),
         "promo_cards": promo_cards,
         "food_cats":   food_cats,
         "cat_slug":    cat_slug,
+        "f_open":      open_now,
+        "f_delivery":  f_delivery,
+        "f_free":      f_free,
+        "url_open":     _url(open_now="" if open_now else "1"),
+        "url_delivery": _url(delivery="" if f_delivery else "1"),
+        "url_free":     _url(free="" if f_free else "1"),
         "q":           q,
         "open_now":    open_now,
         "total":       len(cards),

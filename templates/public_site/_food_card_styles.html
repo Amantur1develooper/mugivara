@@ -214,6 +214,28 @@
     color: var(--text2);
     white-space: nowrap;
   }
+  /* Скидка: зелёный бейдж справа внизу шапки. Слева там значок
+     заведения, сверху справа — рейтинг, поэтому место одно. */
+  .rc-sale {
+    position: absolute;
+    right: 10px; bottom: 8px;
+    z-index: 2;
+    padding: 3px 8px;
+    border-radius: 8px;
+    background: #16A34A;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .02em;
+    box-shadow: 0 2px 8px rgba(22,163,74,.35);
+  }
+  .rc-pill.promo {
+    background: rgba(124,58,237,.08);
+    border-color: rgba(124,58,237,.28);
+    color: #6D28D9;
+    letter-spacing: .03em;
+  }
+
   /* Блюдо-визитка: чем заведение представлено на витрине */
   .rc-dish {
     display: flex;
@@ -278,6 +300,7 @@
     .rc-meta { font-size: 10.5px; }
     .rc-pill { font-size: 9.5px; padding: 3px 8px; gap: 4px; }
     .rc-status { font-size: 9px; padding: 3px 8px; top: 7px; left: 7px; }
+    .rc-sale { font-size: 10px; padding: 2px 7px; right: 8px; bottom: 6px; }
     .rc-dish { margin-top: 8px; padding-top: 8px; gap: 7px; }
     .rc-dish-photo { width: 32px; height: 32px; border-radius: 9px; }
     .rc-dish-name { font-size: 10.5px; }

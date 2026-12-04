@@ -93,4 +93,47 @@
     .fcat-lbl { font-size: 10.5px; }
     .fcat-num { top: 3px; right: 6px; font-size: 9px; line-height: 14px; }
   }
+
+  /* ── Быстрые фильтры ── */
+  .ffil-row {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin-bottom: 18px;
+    scrollbar-width: none;
+  }
+  .ffil-row::-webkit-scrollbar { display: none; }
+  .ffil {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 16px;
+    border-radius: 100px;
+    border: 1.5px solid var(--border);
+    background: var(--card);
+    color: var(--text2);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: border-color .18s, background .18s, color .18s;
+  }
+  .ffil:hover { border-color: var(--accent); color: var(--text); }
+  .ffil.on {
+    background: var(--text);
+    border-color: var(--text);
+    color: #fff;
+  }
+  .ffil-ico { font-size: 13px; line-height: 1; }
+
+  @media (max-width: 700px) {
+    .ffil-row {
+      margin-left: -12px; margin-right: -12px;
+      padding-left: 12px; padding-right: 12px;
+      gap: 6px; margin-bottom: 14px;
+    }
+    .ffil { padding: 8px 13px; font-size: 12px; }
+  }
 </style>

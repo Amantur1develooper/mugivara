@@ -661,6 +661,7 @@
     {% include "public_site/_food_icons.html" %}
     {% url 'public_site:restaurants_list' as cat_base_url %}
     {% include "public_site/_food_cats.html" %}
+    {% include "public_site/_food_filters.html" with url_open=cat_base_url|add:"?open_now=1" url_delivery=cat_base_url|add:"?delivery=1" url_free=cat_base_url|add:"?free=1" %}
 
     <div class="rl-grid" id="foodGrid">
       {% for c in restaurant_cards %}
@@ -1773,31 +1774,54 @@ function hmShowRouteCard(p, distM, durMin) {
   const allHref = seeAll ? seeAll.getAttribute('href') : '';
   const cards = Array.from(grid.querySelectorAll('.rc'));
   const chips = Array.from(strip.querySelectorAll('.fcat'));
+  const flags = Array.from(document.querySelectorAll('#restaurants .ffil'));
+
+  let cat = '';
+  const on = { open: false, delivery: false, free: false };
 
   function slugOf(a) {
     const m = (a.getAttribute('href') || '').match(/[?&]cat=([^&]+)/);
     return m ? decodeURIComponent(m[1]) : '';
   }
 
-  function apply(slug) {
+  function apply() {
     let shown = 0;
     cards.forEach(card => {
       const list = (card.dataset.cats || '').split(' ');
-      const ok = !slug || list.indexOf(slug) !== -1;
+      let ok = !cat || list.indexOf(cat) !== -1;
+      if (ok && on.open)     ok = card.dataset.open === '1';
+      if (ok && on.delivery) ok = card.dataset.delivery === '1';
+      if (ok && on.free)     ok = card.dataset.free === '1';
       card.hidden = !ok;
       if (ok) shown++;
     });
     if (empty) empty.hidden = shown > 0;
-    chips.forEach(ch => ch.classList.toggle('on', slugOf(ch) === slug));
+    chips.forEach(ch => ch.classList.toggle('on', slugOf(ch) === cat));
+    flags.forEach(f => f.classList.toggle('on', !!on[f.dataset.flag]));
+
+    /* «Все заведения» уносит выбранное с собой: там список полный */
     if (seeAll && allHref) {
-      seeAll.setAttribute('href', slug ? allHref + '?cat=' + encodeURIComponent(slug) : allHref);
+      const p = [];
+      if (cat) p.push('cat=' + encodeURIComponent(cat));
+      if (on.open) p.push('open_now=1');
+      if (on.delivery) p.push('delivery=1');
+      if (on.free) p.push('free=1');
+      seeAll.setAttribute('href', p.length ? allHref + '?' + p.join('&') : allHref);
     }
   }
 
   chips.forEach(ch => ch.addEventListener('click', e => {
     e.preventDefault();
     const slug = slugOf(ch);
-    apply(ch.classList.contains('on') ? '' : slug);
+    cat = (cat === slug) ? '' : slug;
+    apply();
+  }));
+
+  flags.forEach(f => f.addEventListener('click', e => {
+    e.preventDefault();
+    const k = f.dataset.flag;
+    on[k] = !on[k];
+    apply();
   }));
 })();
 </script>
