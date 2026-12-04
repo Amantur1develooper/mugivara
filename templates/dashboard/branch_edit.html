@@ -607,6 +607,24 @@
         маршрутом. Метка выше нужна для карты на главной, это разные вещи.
       </div>
     </div>
+
+    <div class="db-form-group" style="margin:14px 0 0">
+      <label class="db-label" for="signature_item">⭐ Фирменное блюдо</label>
+      <select class="db-input" id="signature_item" name="signature_item">
+        <option value="">— подобрать самому популярному —</option>
+        {% for bi in signature_items %}
+        <option value="{{ bi.id }}" {% if bi.id == signature_id %}selected{% endif %}>
+          {{ bi.item.name_ru }} — {{ bi.price|floatformat:0 }} сом
+        </option>
+        {% endfor %}
+      </select>
+      <div class="ph-note" style="margin-top:6px">
+        Этим блюдом филиал показывается на главной Webordo: его фото —
+        картинка карточки. Выберите самое своё. Если оставить
+        «подобрать», возьмётся то, что чаще всего заказывают, —
+        иногда это оказывается чай.
+      </div>
+    </div>
   </div>
 
   <div class="db-form-card wide" id="sec-tg" style="margin-top:20px">

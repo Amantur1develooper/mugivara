@@ -215,3 +215,61 @@ class SignatureDishTests(TestCase):
         self.a.refresh_from_db(); self.b.refresh_from_db()
         self.assertFalse(self.a.is_signature)
         self.assertTrue(self.b.is_signature)
+
+
+class BranchSignaturePickerTests(TestCase):
+    """Фирменное блюдо выбирается прямо в настройках филиала."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_superuser(
+            username="boss", email="b@example.com", password="x")
+        rest = Restaurant.objects.create(name_ru="Тест", slug="t-br-sig")
+        cls.branch = Branch.objects.create(restaurant=rest, name_ru="Центр")
+        cls.tea = BranchItem.objects.create(
+            branch=cls.branch, price=60, is_signature=True,
+            item=Item.objects.create(restaurant=rest, name_ru="Чай"))
+        cls.plov = BranchItem.objects.create(
+            branch=cls.branch, price=320,
+            item=Item.objects.create(restaurant=rest, name_ru="Плов"))
+        cls.hidden = BranchItem.objects.create(
+            branch=cls.branch, price=100, is_available=False,
+            item=Item.objects.create(restaurant=rest, name_ru="Снятое"))
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        self.url = reverse("dashboard:branch_edit", args=[self.branch.id])
+
+    def _post(self, value):
+        r = self.client.post(self.url, {
+            "name_ru": self.branch.name_ru, "signature_item": value})
+        self.assertIn(r.status_code, (200, 302))
+
+    def test_picker_lists_available_dishes(self):
+        h = self.client.get(self.url).content.decode()
+        self.assertIn('name="signature_item"', h)
+        self.assertIn("Плов", h)
+        self.assertNotIn("Снятое", h)          # снятое с продажи не предлагаем
+        self.assertIn(f'value="{self.tea.id}" selected', h.replace("\n", " "))
+
+    def test_change_dish(self):
+        self._post(str(self.plov.id))
+        self.tea.refresh_from_db(); self.plov.refresh_from_db()
+        self.assertFalse(self.tea.is_signature)
+        self.assertTrue(self.plov.is_signature)
+
+    def test_clear_falls_back_to_auto(self):
+        self._post("")
+        self.tea.refresh_from_db()
+        self.assertFalse(self.tea.is_signature)
+
+    def test_foreign_dish_ignored(self):
+        """Блюдо чужого филиала через форму не подставить."""
+        other = Restaurant.objects.create(name_ru="Чужой", slug="t-br-other")
+        ob = Branch.objects.create(restaurant=other, name_ru="Там")
+        alien = BranchItem.objects.create(
+            branch=ob, price=10,
+            item=Item.objects.create(restaurant=other, name_ru="Чужое"))
+        self._post(str(alien.id))
+        alien.refresh_from_db()
+        self.assertFalse(alien.is_signature)

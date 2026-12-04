@@ -2,6 +2,7 @@
 <style>
   .fcat-strip {
     display: flex;
+    justify-content: safe center;
     gap: 10px;
     overflow-x: auto;
     padding: 2px 0 10px;
@@ -73,7 +74,12 @@
   /* На ПК полоса переносится по строкам: горизонтальная прокрутка без
      видимого ползунка мышью не управляется. */
   @media (min-width: 900px) {
-    .fcat-strip { flex-wrap: wrap; overflow: visible; gap: 6px; }
+    .fcat-strip {
+      flex-wrap: wrap;
+      overflow: visible;
+      gap: 6px;
+      justify-content: center;
+    }
     .fcat { width: 80px; padding: 9px 2px 8px; }
     .fcat-ico { width: 54px; height: 54px; border-radius: 18px; }
     .fcat-ico svg { width: 32px; height: 32px; }
@@ -97,6 +103,7 @@
   /* ── Быстрые фильтры ── */
   .ffil-row {
     display: flex;
+    justify-content: safe center;
     gap: 8px;
     overflow-x: auto;
     padding-bottom: 4px;

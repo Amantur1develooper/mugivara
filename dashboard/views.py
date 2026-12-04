@@ -823,6 +823,16 @@ def branch_edit(request, branch_id):
 
         branch.save()
 
+        # Фирменное блюдо — то, которым филиал представлен на главной
+        # Webordo. Пусто — подберётся само по заказам.
+        if "signature_item" in request.POST:
+            raw = (request.POST.get("signature_item") or "").strip()
+            BranchItem.objects.filter(branch=branch, is_signature=True).update(
+                is_signature=False)
+            if raw:
+                BranchItem.objects.filter(branch=branch, id=raw).update(
+                    is_signature=True)
+
         # Чат для уведомлений. У кафе получатели живут отдельной таблицей,
         # но владельцу это знать незачем: в настройках одно поле, которое
         # правит основную запись или создаёт её.
@@ -843,8 +853,19 @@ def branch_edit(request, branch_id):
     work_days_list = branch.work_days.split(",") if branch.work_days else ["0","1","2","3","4","5","6"]
     tg_main, tg_extra = _branch_tg(branch)
     tg_same = _tg_chat_neighbours(branch, tg_main.chat_id if tg_main else "")
+    # Список для выбора фирменного блюда: только то, что в продаже.
+    signature_items = (
+        BranchItem.objects
+        .filter(branch=branch, is_available=True)
+        .select_related("item")
+        .order_by("item__name_ru")
+    )
+    signature_id = next((bi.id for bi in signature_items if bi.is_signature), None)
+
     return render(request, "dashboard/branch_edit.html", {
         "branch": branch,
+        "signature_items": signature_items,
+        "signature_id": signature_id,
         "work_days_list": work_days_list,
         "tg_chat_id": tg_main.chat_id if tg_main else "",
         "tg_thread_id": tg_main.message_thread_id if tg_main else "",
