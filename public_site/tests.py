@@ -198,3 +198,20 @@ class AutoRetagTests(TestCase):
 
         call_command("tag_food_categories", force=True, verbosity=0)
         self.assertIn("pizza", self._cats())
+
+
+class TaggerWordFormsTests(TestCase):
+    """Правила должны ловить слово в разных формах, а не только в начальной."""
+
+    def test_shaurma_forms(self):
+        for name in ("Центр Шаурмы", "Шаурмак", "Шаурма №1"):
+            self.assertIn("shaurma", pick(analyse(name, [], [])), name)
+
+    def test_shaurma_in_dish_names(self):
+        dishes = [f"Шаурмы ассорти {i}" for i in range(6)] + ["Чай"] * 4
+        self.assertIn("shaurma", pick(analyse("Точка", [], dishes)))
+
+    def test_steak_is_grill(self):
+        self.assertIn("grill", pick(analyse("Булат Стейки", [], [])))
+        dishes = [f"Стейк {i}" for i in range(10)] + [f"Блюдо {i}" for i in range(30)]
+        self.assertIn("grill", pick(analyse("Кафе", [], dishes)))
