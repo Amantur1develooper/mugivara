@@ -562,7 +562,14 @@
   /* ── Раздел «Еда» ──
      Заголовка у раздела нет: «Еда» и так написана в навигации сверху.
      Поэтому отступ сверху меньше, чем у разделов с крупным h2. */
-  .food-top { display: flex; justify-content: flex-end; margin-bottom: 14px; }
+  .food-bottom { display: flex; justify-content: center; margin-top: 22px; }
+  body.kg-ethno .food-bottom .sec-all {
+    padding: 11px 26px;
+    border-radius: 980px;
+    background: var(--card);
+    box-shadow: inset 0 0 0 1px var(--hair), 0 2px 10px rgba(13,17,23,.05);
+  }
+  body.kg-ethno .food-bottom .sec-all:hover { opacity: 1; box-shadow: inset 0 0 0 1px var(--brand); }
   body.kg-ethno #restaurants .sec-wrap { padding-top: clamp(34px, 5vw, 58px); }
 
   /* ── Раздел «Еда»: сетка заведений и пустой фильтр ── */
@@ -654,10 +661,6 @@
 {% if restaurant_cards %}
 <section id="restaurants">
   <div class="sec-wrap">
-    <div class="food-top">
-      <a href="{% url 'public_site:restaurants_list' %}" class="sec-all">{% trans "Все заведения →" %}</a>
-    </div>
-
     {% include "public_site/_food_icons.html" %}
     {% url 'public_site:restaurants_list' as cat_base_url %}
     {% include "public_site/_food_cats.html" %}
@@ -665,8 +668,14 @@
 
     <div class="rl-grid" id="foodGrid">
       {% for c in restaurant_cards %}
-        {% include "public_site/_food_card.html" %}
+        {% comment %}На витрине промокод не показываем — он лишний шум
+        в коротком списке; в каталоге остаётся.{% endcomment %}
+        {% include "public_site/_food_card.html" with hide_promo=1 %}
       {% endfor %}
+    </div>
+
+    <div class="food-bottom">
+      <a href="{% url 'public_site:restaurants_list' %}" class="sec-all">{% trans "Все заведения" %} →</a>
     </div>
 
     <div id="foodEmpty" class="food-empty" hidden>

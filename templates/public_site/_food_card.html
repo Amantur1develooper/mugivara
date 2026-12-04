@@ -6,10 +6,16 @@
        data-free="{% if c.free_delivery_from %}1{% else %}0{% endif %}"
        href="{% url 'public_site:restaurant_contacts' c.obj.slug %}">
 
-      {# ── ШАПКА: обложка, а если её нет — размытый логотип ── #}
-      <div class="rc-banner{% if c.cover or c.obj.logo %} has-img{% endif %}">
-        {% if c.cover %}
-          <img src="{{ c.cover.url }}" alt="" loading="lazy" width="300" height="92">
+      {% comment %}Шапка: сначала само блюдо — еду и выбирают глазами.
+      Нет фото блюда — обложка филиала, нет и её — размытый логотип.{% endcomment %}
+      <div class="rc-banner{% if c.dish.item.photo or c.cover or c.obj.logo %} has-img{% endif %}">
+        {% if c.dish.item.photo %}
+          {% comment %}alt пустой намеренно: название блюда и так написано
+          ниже, а при пропавшем файле подпись выглядела бы поломкой.{% endcomment %}
+          <img src="{{ c.dish.item.photo.url }}" alt="" loading="lazy"
+               width="300" height="110">
+        {% elif c.cover %}
+          <img src="{{ c.cover.url }}" alt="" loading="lazy" width="300" height="110">
         {% elif c.obj.logo %}
           <span class="rc-banner-blur" style="background-image:url('{{ c.obj.logo.url }}')"></span>
         {% endif %}
@@ -72,18 +78,16 @@
           {% else %}
             <span class="rc-pill">🥡 {% trans "Самовывоз" %}</span>
           {% endif %}
-          {% if c.promo %}
+          {% if c.promo and not hide_promo %}
             <span class="rc-pill promo">🏷 {{ c.promo }}</span>
           {% endif %}
         </div>
 
         {% if c.dish %}
         <div class="rc-dish">
-          <span class="rc-dish-photo">
-            {% if c.dish.item.photo %}
-              <img src="{{ c.dish.item.photo.url }}" alt="" loading="lazy" width="38" height="38">
-            {% else %}🍽{% endif %}
-          </span>
+          {% if not c.dish.item.photo %}
+          <span class="rc-dish-photo">🍽</span>
+          {% endif %}
           <span class="rc-dish-text">
             <span class="rc-dish-label">{% trans "Фирменное" %}</span>
             <span class="rc-dish-name">{% t c.dish.item "name" %}</span>
