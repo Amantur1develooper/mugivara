@@ -10,6 +10,7 @@ _ALL_TRUE = {
     "has_agency": True,
     "has_eco": True,
     "has_fitness": True,
+    "has_reports": True,
 }
 
 _ALL_FALSE = {k: False for k in _ALL_TRUE}
@@ -86,6 +87,17 @@ def _compute_flags(user):
         result["has_eco"] = EcoMembership.objects.filter(user=user).exists()
     except Exception:
         result["has_eco"] = False
+
+    # Раздел «Аналитика» в меню — это деньги. Сотруднику ресторана, у
+    # которого снята галочка «Отчёты», он не нужен; у других направлений
+    # разбивки по разделам пока нет, поэтому там доступ как раньше.
+    try:
+        from core.access import restaurant_ids_with
+        rest_reports = bool(restaurant_ids_with(user, "reports"))
+    except Exception:
+        rest_reports = result.get("has_restaurants", False)
+    other = any(v for k, v in result.items() if k != "has_restaurants")
+    result["has_reports"] = bool(rest_reports or other)
 
     return result
 

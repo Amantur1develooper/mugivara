@@ -33,6 +33,11 @@
       <a href="{% url 'dashboard:home' %}">Заведения</a> / Описание ресторана
     </div>
   </div>
+  {% if is_owner %}
+  <a href="{% url 'dashboard:staff_list' restaurant.id %}" class="db-btn db-btn-ghost">
+    👥 Персонал и доступы
+  </a>
+  {% endif %}
 </div>
 
 <form method="post" enctype="multipart/form-data">

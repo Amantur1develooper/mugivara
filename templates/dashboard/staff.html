@@ -1,0 +1,300 @@
+{% extends "dashboard/base.html" %}
+{% block title %}Персонал — {{ restaurant.name_ru }}{% endblock %}
+
+{% block topbar_breadcrumb %}
+<a href="{% url 'dashboard:home' %}">Главная</a>
+<span class="sep">/</span>
+<a href="{% url 'dashboard:restaurant_edit' restaurant.id %}">{{ restaurant.name_ru }}</a>
+<span class="sep">/</span>Персонал
+{% endblock %}
+
+{% block head_extra %}
+<style>
+  .st-wrap { max-width: 920px; }
+
+  .st-row {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--card);
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+  .st-row.off { opacity: .6; }
+
+  .st-head {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 18px;
+    flex-wrap: wrap;
+  }
+  .st-ava {
+    width: 38px; height: 38px; border-radius: 11px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff; font-weight: 800; font-size: 15px;
+  }
+  .st-who { flex: 1; min-width: 150px; }
+  .st-login { font-size: 14px; font-weight: 700; color: var(--text); }
+  .st-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  .st-tag {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 10px; border-radius: 100px;
+    font-size: 11px; font-weight: 700;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text2);
+  }
+  .st-tag.owner { background: rgba(255,77,28,.08); border-color: rgba(255,77,28,.25); color: var(--accent); }
+  .st-tag.off   { background: rgba(220,38,38,.08); border-color: rgba(220,38,38,.2); color: #B91C1C; }
+
+  .st-body { padding: 0 18px 18px; border-top: 1px dashed var(--border); padding-top: 16px; }
+
+  /* Галочки разделов — сеткой, чтобы читались как один список, а не
+     как цепочка чекбоксов в строку */
+  .st-perms {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 8px 16px;
+    margin: 12px 0 16px;
+  }
+  .st-perm {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 13px; color: var(--text2); cursor: pointer;
+    padding: 7px 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--bg);
+  }
+  .st-perm input { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; }
+  .st-perm:hover { border-color: var(--accent); }
+
+  .st-grid2 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+  }
+  .st-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+  .st-danger {
+    background: var(--card); color: #B91C1C;
+    border: 1.5px solid rgba(220,38,38,.3);
+  }
+  .st-danger:hover { background: rgba(220,38,38,.07); }
+
+  .st-note {
+    font-size: 12.5px; line-height: 1.55; color: var(--muted);
+  }
+  .st-empty {
+    text-align: center; padding: 34px 20px;
+    color: var(--muted); font-size: 13px;
+  }
+  details.st-pw > summary {
+    cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--text2);
+    list-style: none; user-select: none;
+  }
+  details.st-pw > summary::-webkit-details-marker { display: none; }
+  details.st-pw > summary:hover { color: var(--accent); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="st-wrap">
+
+  <div class="db-page-title" style="margin-bottom:6px">👥 Персонал — {{ restaurant.name_ru }}</div>
+  <div class="st-note" style="margin-bottom:22px">
+    Здесь вы заводите сотрудников и решаете, что каждому видно.
+    Можно пустить человека только на один филиал и не показывать ему выручку:
+    снимите галочку «Отчёты и статистика».
+  </div>
+
+  {% if messages %}
+  <div class="db-messages">
+    {% for m in messages %}
+    <div class="db-msg {% if m.tags == 'error' %}error{% else %}success{% endif %}">{{ m }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {# ── НОВЫЙ СОТРУДНИК ── #}
+  <div class="db-form-card">
+    <div class="db-form-section-title">➕ Новый сотрудник</div>
+    <div class="db-form-section-hint">
+      Логин и пароль придумываете вы и передаёте их человеку.
+      Пароль он потом сменит сам в своём профиле.
+    </div>
+
+    <form method="post" action="{% url 'dashboard:staff_add' restaurant.id %}">
+      {% csrf_token %}
+
+      <div class="st-grid2">
+        <div class="db-form-group">
+          <label class="db-label" for="new-login">Логин</label>
+          <input class="db-input" id="new-login" name="username" autocomplete="off"
+                 placeholder="kassir-centr" required>
+        </div>
+
+        <div class="db-form-group">
+          <label class="db-label" for="new-pw">Пароль</label>
+          <input class="db-input" id="new-pw" name="password" type="text"
+                 autocomplete="new-password" placeholder="не короче 8 символов" required>
+        </div>
+
+        <div class="db-form-group">
+          <label class="db-label" for="new-role">Роль</label>
+          <select class="db-input" id="new-role" name="role" onchange="applyRoleDefaults(this)">
+            {% for value, label in roles %}
+            <option value="{{ value }}" {% if value == 'cashier' %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="db-form-group">
+          <label class="db-label" for="new-branch">Филиал</label>
+          <select class="db-input" id="new-branch" name="branch">
+            <option value="">— все филиалы —</option>
+            {% for b in branches %}
+            <option value="{{ b.id }}">{{ b.name_ru }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <label class="db-label">Что сотруднику доступно</label>
+      <div class="st-perms" id="new-perms">
+        {% for key, label in perm_labels %}
+        <label class="st-perm">
+          <input type="checkbox" name="can_{{ key }}" value="on" data-perm="{{ key }}">
+          {{ label }}
+        </label>
+        {% endfor %}
+      </div>
+
+      <button class="db-btn db-btn-primary" type="submit">Добавить сотрудника</button>
+    </form>
+  </div>
+
+  {# ── СПИСОК ── #}
+  <div class="db-page-title" style="font-size:16px;margin:26px 0 14px">Кто уже есть</div>
+
+  {% for m in rows %}
+  <div class="st-row{% if not m.is_active %} off{% endif %}">
+
+    <div class="st-head">
+      <div class="st-ava">{{ m.user.username|slice:":1"|upper }}</div>
+      <div class="st-who">
+        <div class="st-login">{{ m.user.username }}</div>
+        <div class="st-sub">
+          {% if m.branch %}📍 {{ m.branch.name_ru }}{% else %}📍 все филиалы{% endif %}
+        </div>
+      </div>
+      <span class="st-tag {% if m.is_owner %}owner{% endif %}">{{ m.role_label }}</span>
+      {% if not m.is_active %}<span class="st-tag off">доступ выключен</span>{% endif %}
+    </div>
+
+    {% if m.is_owner %}
+    <div class="st-body">
+      <div class="st-note">
+        Владелец видит заведение целиком — у него права не ограничиваются.
+        Свой пароль он меняет в <a href="{% url 'dashboard:profile' %}">профиле</a>.
+      </div>
+    </div>
+    {% else %}
+    <div class="st-body">
+      <form method="post" action="{% url 'dashboard:staff_edit' restaurant.id m.id %}">
+        {% csrf_token %}
+
+        <div class="st-grid2">
+          <div class="db-form-group">
+            <label class="db-label" for="role-{{ m.id }}">Роль</label>
+            <select class="db-input" id="role-{{ m.id }}" name="role">
+              {% for value, label in roles %}
+              <option value="{{ value }}" {% if value == m.role %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="db-form-group">
+            <label class="db-label" for="branch-{{ m.id }}">Филиал</label>
+            <select class="db-input" id="branch-{{ m.id }}" name="branch">
+              <option value="">— все филиалы —</option>
+              {% for b in branches %}
+              <option value="{{ b.id }}" {% if b.id == m.branch_id %}selected{% endif %}>{{ b.name_ru }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+
+        <label class="db-label">Что сотруднику доступно</label>
+        <div class="st-perms">
+          <label class="st-perm">
+            <input type="checkbox" name="can_pos" {% if m.can_pos %}checked{% endif %}> Касса
+          </label>
+          <label class="st-perm">
+            <input type="checkbox" name="can_orders" {% if m.can_orders %}checked{% endif %}> Заказы и брони
+          </label>
+          <label class="st-perm">
+            <input type="checkbox" name="can_menu" {% if m.can_menu %}checked{% endif %}> Меню и цены
+          </label>
+          <label class="st-perm">
+            <input type="checkbox" name="can_reports" {% if m.can_reports %}checked{% endif %}> Отчёты и статистика
+          </label>
+          <label class="st-perm">
+            <input type="checkbox" name="can_settings" {% if m.can_settings %}checked{% endif %}> Настройки заведения
+          </label>
+        </div>
+
+        {% comment %}
+          Включён доступ или нет — это не раздел, а рубильник на всего
+          человека, поэтому стоит отдельно от галочек разделов.
+        {% endcomment %}
+        <div class="st-actions">
+          <button class="db-btn db-btn-primary db-btn-sm" type="submit">Сохранить</button>
+          <label class="st-perm" style="margin:0">
+            <input type="checkbox" name="is_active" {% if m.is_active %}checked{% endif %}>
+            Доступ включён
+          </label>
+        </div>
+      </form>
+
+      <div style="margin-top:14px;display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start">
+        <details class="st-pw">
+          <summary>🔑 Сменить пароль</summary>
+          <form method="post" action="{% url 'dashboard:staff_password' restaurant.id m.id %}"
+                style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap">
+            {% csrf_token %}
+            <input class="db-input" name="password" type="text" autocomplete="new-password"
+                   placeholder="новый пароль" style="width:220px" required>
+            <button class="db-btn db-btn-ghost db-btn-sm" type="submit">Задать</button>
+          </form>
+        </details>
+
+        <form method="post" action="{% url 'dashboard:staff_delete' restaurant.id m.id %}"
+              onsubmit="return confirm('Удалить доступ сотрудника «{{ m.user.username|escapejs }}» к этому заведению? Сама учётная запись останется.')">
+          {% csrf_token %}
+          <button class="db-btn db-btn-sm st-danger" type="submit">Убрать из заведения</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+  {% empty %}
+  <div class="db-card st-empty">Пока только вы. Добавьте сотрудника формой выше.</div>
+  {% endfor %}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+/* Подставляем разумный набор галочек под выбранную роль. Это именно
+   подсказка: владелец волен снять или добавить любую. */
+var ROLE_DEFAULTS = {{ role_defaults|safe }};
+
+function applyRoleDefaults(select) {
+  var want = ROLE_DEFAULTS[select.value] || [];
+  var box = document.getElementById('new-perms');
+  if (!box) return;
+  box.querySelectorAll('input[data-perm]').forEach(function (input) {
+    input.checked = want.indexOf(input.dataset.perm) !== -1;
+  });
+}
+
+applyRoleDefaults(document.getElementById('new-role'));
+</script>
+{% endblock %}

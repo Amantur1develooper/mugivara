@@ -1,4 +1,5 @@
 from integrations.dispatch import send_now
+import json
 import secrets as _secrets
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import login_required
@@ -16,6 +17,7 @@ from django.db.models import Count, Max, Sum, Q
 from datetime import timedelta
 from django.urls import reverse
 from core.models import Restaurant, Branch, Membership, PromoCode, PageView, Review
+from core import access
 from core.phones import normalize as normalize_phone
 from catalog.models import (
     BranchItem, BranchCategory, BranchCategoryItem,
@@ -47,16 +49,31 @@ def _user_restaurants(user):
     # и настроить его некому. У картинга и барбершопов так было изначально.
     if user.is_superuser:
         return Restaurant.objects.all()
-    ids = Membership.objects.filter(user=user).values_list("restaurant_id", flat=True)
+    ids = (Membership.objects.filter(user=user, is_active=True)
+           .values_list("restaurant_id", flat=True))
     return Restaurant.objects.filter(id__in=ids)
 
 
-def _has_branch_access(user, branch):
+def _has_branch_access(user, branch, perm=None):
+    """Пускать ли человека в филиал — и в этот раздел кабинета.
+
+    perm — ключ из core.access.PERMS (pos / orders / menu / reports /
+    settings) либо None, когда хватает любого доступа к заведению.
+    Проверка филиала здесь не формальность: сотруднику можно выдать
+    доступ к одной точке, и чужую он открывать не должен.
+    """
     # Суперадмин открывает любой филиал: иначе заведение, заведённое импортом
     # без владельца, становится недоступным вообще никому.
     if user.is_superuser:
         return True
-    return Membership.objects.filter(user=user, restaurant=branch.restaurant).exists()
+    return access.branch_allowed(user, branch, perm)
+
+
+def _restaurant_access(user, restaurant, perm=None):
+    """То же для страниц уровня заведения, без конкретного филиала."""
+    if user.is_superuser:
+        return True
+    return access.has_perm(user, restaurant.id, perm)
 
 
 # Переименование видно гостям на витрине, поэтому его оставляем владельцу и
@@ -104,14 +121,45 @@ def logout_view(request):
 
 @login_required(login_url="dashboard:login")
 def profile_view(request):
+    """Профиль: телефон и смена собственного пароля.
+
+    Пароль раньше менялся только через админку платформы, то есть через
+    нас. Старый пароль спрашиваем обязательно: иначе чужой забытый
+    открытый кабинет превращается в угон учётной записи.
+    """
+    from django.contrib.auth import update_session_auth_hash
+    from django.contrib.auth.password_validation import validate_password
     from core.models import UserProfile
+
     profile, _ = UserProfile.objects.get_or_create(
         user=request.user,
         defaults={"phone": ""},
     )
     error = None
     success = False
-    if request.method == "POST":
+    pw_error = None
+    pw_success = False
+
+    if request.method == "POST" and request.POST.get("form") == "password":
+        old_pw = request.POST.get("old_password") or ""
+        new_pw = request.POST.get("new_password") or ""
+        new_pw2 = request.POST.get("new_password2") or ""
+        if not request.user.check_password(old_pw):
+            pw_error = "Текущий пароль введён неверно."
+        elif new_pw != new_pw2:
+            pw_error = "Новые пароли не совпадают."
+        else:
+            try:
+                validate_password(new_pw, user=request.user)
+            except ValidationError as e:
+                pw_error = " ".join(e.messages)
+            else:
+                request.user.set_password(new_pw)
+                request.user.save(update_fields=["password"])
+                # Без этого Django разлогинит человека сразу после смены.
+                update_session_auth_hash(request, request.user)
+                pw_success = True
+    elif request.method == "POST":
         phone = request.POST.get("phone", "").strip()
         if not phone.startswith("+996") or len(phone) < 10:
             error = "Введите номер в формате +996XXXXXXXXX (минимум 10 символов)"
@@ -119,10 +167,13 @@ def profile_view(request):
             profile.phone = phone
             profile.save(update_fields=["phone"])
             success = True
+
     return render(request, "dashboard/profile.html", {
         "profile": profile,
         "error": error,
         "success": success,
+        "pw_error": pw_error,
+        "pw_success": pw_success,
     })
 
 
@@ -142,10 +193,12 @@ def home(request):
     # Филиалы забираем уже отфильтрованными. Обычный prefetch тут не
     # помогал: .filter(is_active=True) на предзагруженной связи ходит в
     # базу заново, по запросу на каждое заведение.
+    # Филиалы сразу обрезаем по доступу: сотруднику, которого пустили на
+    # одну точку, остальные на главной видеть незачем.
+    branch_qs = access.filter_branches(
+        request.user, Branch.objects.filter(is_active=True).order_by("name_ru"))
     restaurants = list(_user_restaurants(request.user).prefetch_related(
-        Prefetch("branches",
-                 queryset=Branch.objects.filter(is_active=True).order_by("name_ru"),
-                 to_attr="active_branches")))
+        Prefetch("branches", queryset=branch_qs, to_attr="active_branches")))
 
     # Выручка и число заказов за день, неделю и месяц — одним запросом на
     # все заведения сразу. Раньше их было шесть на каждое: у владельца
@@ -170,6 +223,7 @@ def home(request):
     data = []
     for r in restaurants:
         row = totals.get(r.id, {})
+        perms = access.perms_of(request.user, r.id)
         data.append({
             "restaurant": r,
             "branches": r.active_branches,
@@ -177,6 +231,10 @@ def home(request):
             # приходят как None — в шаблоне нужен ноль.
             "rev": {key: (row.get(key) or 0) for key in
                     ("today", "week", "month", "today_cnt", "week_cnt", "month_cnt")},
+            # Что человеку показывать: кнопки разделов, которых ему не
+            # открыли, на главной только путают.
+            "p": {perm: True for perm in perms},
+            "is_owner": access.is_owner(request.user, r.id),
         })
 
     from karaoke.models import KaraokeVenue, KaraokeMembership
@@ -203,6 +261,206 @@ def home(request):
     return render(request, "dashboard/home.html",
                   {"data": data, "karaoke_venues": karaoke_venues,
                    "fitness_clubs": clubs})
+
+
+# ── ПЕРСОНАЛ ЗАВЕДЕНИЯ ───────────────────────────────────────────────────────
+#
+# Владелец заводит сотрудников сам: логин, пароль, филиал и галочки
+# разделов. Раньше это умел только админ платформы через Django-админку,
+# и каждого кассира приходилось заводить через нас.
+
+def _staff_or_redirect(request, restaurant_id):
+    """Заведение, если человек вправе распоряжаться его персоналом."""
+    restaurant = get_object_or_404(Restaurant, id=restaurant_id)
+    if not access.is_owner(request.user, restaurant.id):
+        messages.error(request, "Управлять персоналом может только владелец заведения.")
+        return None, redirect("dashboard:home")
+    return restaurant, None
+
+
+def _perms_from_post(request):
+    """Галочки разделов из формы."""
+    return {f"can_{perm}": request.POST.get(f"can_{perm}") == "on"
+            for perm in access.PERMS}
+
+
+@login_required(login_url="dashboard:login")
+def staff_list(request, restaurant_id):
+    restaurant, deny = _staff_or_redirect(request, restaurant_id)
+    if deny:
+        return deny
+
+    rows = (Membership.objects
+            .filter(restaurant=restaurant)
+            .select_related("user", "branch")
+            .order_by("role", "user__username"))
+    branches = Branch.objects.filter(restaurant=restaurant).order_by("name_ru")
+
+    return render(request, "dashboard/staff.html", {
+        "restaurant": restaurant,
+        "rows": rows,
+        "branches": branches,
+        "roles": Membership.Role.choices,
+        "perm_labels": [(p, access.PERM_LABELS[p]) for p in access.PERMS],
+        # В шаблон уходит готовый JSON: ключи — это члены TextChoices, и
+        # питоновский repr словаря выдал бы «<Role.CASHIER: …>».
+        "role_defaults": json.dumps(
+            {str(role): sorted(perms) for role, perms in access.ROLE_DEFAULTS.items()},
+            ensure_ascii=False),
+    })
+
+
+@require_POST
+@login_required(login_url="dashboard:login")
+def staff_add(request, restaurant_id):
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.password_validation import validate_password
+
+    restaurant, deny = _staff_or_redirect(request, restaurant_id)
+    if deny:
+        return deny
+
+    User = get_user_model()
+    username = (request.POST.get("username") or "").strip()
+    password = request.POST.get("password") or ""
+    role     = (request.POST.get("role") or "").strip()
+    branch_id = _int_or_none(request.POST.get("branch"))
+
+    back = redirect("dashboard:staff_list", restaurant_id=restaurant.id)
+
+    if not username:
+        messages.error(request, "Введите логин сотрудника.")
+        return back
+    if role not in dict(Membership.Role.choices):
+        messages.error(request, "Выберите роль.")
+        return back
+    if User.objects.filter(username__iexact=username).exists():
+        messages.error(request, f"Логин «{username}» уже занят — придумайте другой.")
+        return back
+    try:
+        validate_password(password)
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
+        return back
+
+    branch = None
+    if branch_id:
+        branch = Branch.objects.filter(restaurant=restaurant, id=branch_id).first()
+        if branch is None:
+            messages.error(request, "Такого филиала у заведения нет.")
+            return back
+
+    with transaction.atomic():
+        user = User.objects.create_user(username=username, password=password)
+        Membership.objects.create(
+            user=user, restaurant=restaurant, branch=branch, role=role,
+            **_perms_from_post(request))
+
+    from dashboard.context_processors import clear_nav_cache
+    clear_nav_cache(user.id)
+    where = branch.name_ru if branch else "все филиалы"
+    messages.success(request, f"Сотрудник «{username}» добавлен ({where}).")
+    return back
+
+
+@require_POST
+@login_required(login_url="dashboard:login")
+def staff_edit(request, restaurant_id, membership_id):
+    restaurant, deny = _staff_or_redirect(request, restaurant_id)
+    if deny:
+        return deny
+
+    back = redirect("dashboard:staff_list", restaurant_id=restaurant.id)
+    m = get_object_or_404(Membership, id=membership_id, restaurant=restaurant)
+
+    # Владельца не трогаем через эту форму: иначе можно случайно отобрать
+    # доступ у себя же и остаться без кабинета.
+    if m.is_owner:
+        messages.error(request, "Права владельца через эту страницу не меняются.")
+        return back
+
+    role = (request.POST.get("role") or "").strip()
+    if role not in dict(Membership.Role.choices):
+        messages.error(request, "Выберите роль.")
+        return back
+
+    branch_id = _int_or_none(request.POST.get("branch"))
+    branch = None
+    if branch_id:
+        branch = Branch.objects.filter(restaurant=restaurant, id=branch_id).first()
+        if branch is None:
+            messages.error(request, "Такого филиала у заведения нет.")
+            return back
+
+    # Тот же человек не должен получить две записи на один филиал:
+    # unique_together этого не допустит, а сообщение должно быть понятным.
+    clash = (Membership.objects
+             .filter(user=m.user, restaurant=restaurant, branch=branch)
+             .exclude(id=m.id).exists())
+    if clash:
+        messages.error(request, "У этого сотрудника уже есть доступ к такому филиалу.")
+        return back
+
+    m.role = role
+    m.branch = branch
+    m.is_active = request.POST.get("is_active") == "on"
+    for field, value in _perms_from_post(request).items():
+        setattr(m, field, value)
+    m.save()
+
+    from dashboard.context_processors import clear_nav_cache
+    clear_nav_cache(m.user_id)
+    messages.success(request, f"Доступ сотрудника «{m.user.username}» обновлён.")
+    return back
+
+
+@require_POST
+@login_required(login_url="dashboard:login")
+def staff_password(request, restaurant_id, membership_id):
+    from django.contrib.auth.password_validation import validate_password
+
+    restaurant, deny = _staff_or_redirect(request, restaurant_id)
+    if deny:
+        return deny
+
+    back = redirect("dashboard:staff_list", restaurant_id=restaurant.id)
+    m = get_object_or_404(Membership, id=membership_id, restaurant=restaurant)
+    if m.is_owner:
+        messages.error(request, "Пароль владельца меняется в его собственном профиле.")
+        return back
+
+    password = request.POST.get("password") or ""
+    try:
+        validate_password(password, user=m.user)
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
+        return back
+
+    m.user.set_password(password)
+    m.user.save(update_fields=["password"])
+    messages.success(request, f"Пароль сотрудника «{m.user.username}» изменён.")
+    return back
+
+
+@require_POST
+@login_required(login_url="dashboard:login")
+def staff_delete(request, restaurant_id, membership_id):
+    restaurant, deny = _staff_or_redirect(request, restaurant_id)
+    if deny:
+        return deny
+
+    back = redirect("dashboard:staff_list", restaurant_id=restaurant.id)
+    m = get_object_or_404(Membership, id=membership_id, restaurant=restaurant)
+    if m.is_owner:
+        messages.error(request, "Владельца нельзя убрать из собственного заведения.")
+        return back
+
+    name, user_id = m.user.username, m.user_id
+    m.delete()
+    from dashboard.context_processors import clear_nav_cache
+    clear_nav_cache(user_id)
+    messages.success(request, f"Доступ сотрудника «{name}» удалён.")
+    return back
 
 
 # ── RESTAURANT ───────────────────────────────────────────────────────────────
@@ -244,7 +502,7 @@ def restaurant_create(request):
 @login_required(login_url="dashboard:login")
 def restaurant_edit(request, restaurant_id):
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
 
     if request.method == "POST":
@@ -280,6 +538,7 @@ def restaurant_edit(request, restaurant_id):
 
     return render(request, "dashboard/restaurant_edit.html", {
         "restaurant": restaurant,
+        "is_owner": access.is_owner(request.user, restaurant.id),
         "printer_groups": printer_groups,
         "print_agents": _print_agents(restaurant, branches, printer_groups),
         "print_branches": branches,
@@ -358,7 +617,7 @@ def _print_agents(restaurant, branches, printer_groups):
 def restaurant_print_save(request, restaurant_id, config_id=None):
     from printing.models import RestaurantPrintConfig, PrinterGroup, Printer
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
 
     if config_id:
@@ -454,7 +713,7 @@ def restaurant_print_agent_add(request, restaurant_id):
     """Заводит второй (третий…) агент — отдельный принтер в другой точке."""
     from printing.models import RestaurantPrintConfig
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
 
     taken = set()
@@ -478,7 +737,7 @@ def restaurant_print_agent_add(request, restaurant_id):
 def restaurant_print_agent_delete(request, restaurant_id, config_id):
     from printing.models import RestaurantPrintConfig
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
     RestaurantPrintConfig.objects.filter(id=config_id, restaurant=restaurant).delete()
     messages.success(request, "Агент удалён. Его токен больше не действует.")
@@ -492,7 +751,7 @@ def restaurant_print_agent_delete(request, restaurant_id, config_id):
 def restaurant_print_group_delete(request, restaurant_id, group_id):
     from printing.models import PrinterGroup
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
     PrinterGroup.objects.filter(id=group_id, restaurant=restaurant).delete()
     return redirect("dashboard:restaurant_edit", restaurant_id=restaurant.id)
@@ -506,7 +765,7 @@ def restaurant_print_download_config(request, restaurant_id, config_id=None):
     import json as _json
     from printing.models import RestaurantPrintConfig, PrinterGroup, Printer
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
 
     if config_id:
@@ -551,7 +810,7 @@ def restaurant_print_download_config(request, restaurant_id, config_id=None):
 def restaurant_print_download_agent(request, restaurant_id):
     """Отдаёт актуальный agent.py из printer_agent/."""
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not Membership.objects.filter(user=request.user, restaurant=restaurant).exists():
+    if not _restaurant_access(request.user, restaurant, "settings"):
         return redirect("dashboard:home")
 
     from pathlib import Path as _Path
@@ -577,7 +836,7 @@ def item_printer_group(request, bci_id):
     """AJAX: назначить группу принтера отдельному блюду (BranchCategoryItem)."""
     from printing.models import PrinterGroup
     bci = get_object_or_404(BranchCategoryItem, id=bci_id)
-    if not _has_branch_access(request.user, bci.branch_category.branch):
+    if not _has_branch_access(request.user, bci.branch_category.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     group_id = request.POST.get("group_id") or None
@@ -602,7 +861,7 @@ def category_printer_group(request, bc_id):
     """AJAX: назначить группу принтера категории."""
     from printing.models import PrinterGroup
     bc = get_object_or_404(BranchCategory, id=bc_id)
-    if not _has_branch_access(request.user, bc.branch):
+    if not _has_branch_access(request.user, bc.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     group_id = request.POST.get("group_id") or None
@@ -695,7 +954,7 @@ def _save_branch_tg(branch, chat_id, thread_id):
 @login_required(login_url="dashboard:login")
 def branch_edit(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "settings"):
         return redirect("dashboard:home")
 
     if request.method == "POST":
@@ -880,7 +1139,7 @@ def branch_edit(request, branch_id):
 @login_required(login_url="dashboard:login")
 def branch_reviews(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "orders"):
         return redirect("dashboard:home")
 
     rows = Review.objects.filter(branch=branch).order_by("-created_at")
@@ -904,7 +1163,7 @@ def branch_reviews(request, branch_id):
 def restaurant_reviews(request, restaurant_id):
     """Отзывы по всем филиалам ресторана — чтобы не ходить по каждому отдельно."""
     restaurant = get_object_or_404(Restaurant, id=restaurant_id)
-    if not _has_restaurant_access(request.user, restaurant):
+    if not _has_restaurant_access(request.user, restaurant, "orders"):
         return redirect("dashboard:home")
 
     branches = list(Branch.objects.filter(restaurant=restaurant).order_by("name_ru"))
@@ -941,7 +1200,7 @@ def restaurant_reviews(request, restaurant_id):
 def review_add(request, branch_id):
     """Отзыв, записанный со слов гостя: по телефону, в зале, из мессенджера."""
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "orders"):
         return redirect("dashboard:home")
 
     text = (request.POST.get("text") or "").strip()
@@ -967,7 +1226,7 @@ def review_update(request, review_id):
     """Ответ заведения и показ/скрытие. Текст самого отзыва не трогаем:
     правка чужих слов — это уже не отзыв."""
     review = get_object_or_404(Review, id=review_id)
-    if not _has_branch_access(request.user, review.branch):
+    if not _has_branch_access(request.user, review.branch, "orders"):
         return redirect("dashboard:home")
     action = request.POST.get("action") or "save"
     if action == "toggle":
@@ -1001,7 +1260,7 @@ def review_update(request, review_id):
 @login_required(login_url="dashboard:login")
 def branch_items(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return redirect("dashboard:home")
 
     categories = (
@@ -1036,7 +1295,7 @@ def branch_items(request, branch_id):
 @login_required(login_url="dashboard:login")
 def item_add(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return redirect("dashboard:home")
 
     restaurant = branch.restaurant
@@ -1229,7 +1488,7 @@ def _save_item_sizes(request, bi):
 @login_required(login_url="dashboard:login")
 def item_edit(request, branch_item_id):
     bi = get_object_or_404(BranchItem, id=branch_item_id)
-    if not _has_branch_access(request.user, bi.branch):
+    if not _has_branch_access(request.user, bi.branch, "menu"):
         return redirect("dashboard:home")
 
     item = bi.item
@@ -1344,7 +1603,7 @@ def item_edit(request, branch_item_id):
 @login_required(login_url="dashboard:login")
 def update_item_price(request, branch_item_id):
     bi = get_object_or_404(BranchItem, id=branch_item_id)
-    if not _has_branch_access(request.user, bi.branch):
+    if not _has_branch_access(request.user, bi.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     try:
         price = Decimal(request.POST.get("price", ""))
@@ -1364,7 +1623,7 @@ def update_item_price(request, branch_item_id):
 @login_required(login_url="dashboard:login")
 def toggle_item(request, branch_item_id):
     bi = get_object_or_404(BranchItem, id=branch_item_id)
-    if not _has_branch_access(request.user, bi.branch):
+    if not _has_branch_access(request.user, bi.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     bi.is_available = not bi.is_available
@@ -1377,7 +1636,7 @@ def toggle_item(request, branch_item_id):
 @login_required(login_url="dashboard:login")
 def promo_list(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "settings"):
         return redirect("dashboard:home")
 
     if request.method == "POST":
@@ -1418,7 +1677,7 @@ def promo_list(request, branch_id):
 @login_required(login_url="dashboard:login")
 def promo_toggle(request, promo_id):
     promo = get_object_or_404(PromoCode, id=promo_id)
-    if not _has_branch_access(request.user, promo.branch):
+    if not _has_branch_access(request.user, promo.branch, "settings"):
         return redirect("dashboard:home")
     promo.is_active = not promo.is_active
     promo.save(update_fields=["is_active", "updated_at"])
@@ -1429,7 +1688,7 @@ def promo_toggle(request, promo_id):
 @login_required(login_url="dashboard:login")
 def promo_delete(request, promo_id):
     promo = get_object_or_404(PromoCode, id=promo_id)
-    if not _has_branch_access(request.user, promo.branch):
+    if not _has_branch_access(request.user, promo.branch, "settings"):
         return redirect("dashboard:home")
     promo.delete()
     messages.success(request, "Промокод удалён")
@@ -1471,7 +1730,7 @@ def analytics(request):
         my_barber_ids = my_karaoke_ids = my_simracing_ids = my_printshop_ids = None
         my_realty_ids = my_agency_ids = None
     else:
-        my_restaurant_ids = list(Membership.objects.filter(user=user).values_list("restaurant_id", flat=True))
+        my_restaurant_ids = sorted(access.restaurant_ids_with(user, "reports") or [])
         my_hotel_ids      = list(HotelMembership.objects.filter(user=user).values_list("hotel_id", flat=True))
         my_store_ids      = list(StoreMembership.objects.filter(user=user).values_list("store_id", flat=True))
         my_pharmacy_ids   = list(PharmacyMembership.objects.filter(user=user).values_list("pharmacy_id", flat=True))
@@ -1630,7 +1889,7 @@ def clients(request):
         ids = {}
     else:
         ids = {
-            "rest":   list(Membership.objects.filter(user=user).values_list("restaurant_id", flat=True)),
+            "rest":   sorted(access.restaurant_ids_with(user, "reports") or []),
             "shop":   list(StoreMembership.objects.filter(user=user).values_list("store_id", flat=True)),
             "ph":     list(PharmacyMembership.objects.filter(user=user).values_list("pharmacy_id", flat=True)),
             "hotel":  list(HotelMembership.objects.filter(user=user).values_list("hotel_id", flat=True)),
@@ -1751,7 +2010,7 @@ def orders_analytics(request):
             order_qs = Order.objects.all()
             restaurant_id = None
     else:
-        my_ids = list(Membership.objects.filter(user=user).values_list("restaurant_id", flat=True))
+        my_ids = sorted(access.restaurant_ids_with(user, "reports") or [])
         restaurants = Restaurant.objects.filter(id__in=my_ids).order_by("name_ru")
         order_qs    = Order.objects.filter(branch__restaurant_id__in=my_ids)
         restaurant_id = None
@@ -1851,7 +2110,7 @@ def orders_analytics(request):
 @login_required(login_url="dashboard:login")
 def branch_categories(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return redirect("dashboard:home")
 
     active_bcs = list(
@@ -1895,7 +2154,7 @@ def _time_or_none(raw):
 def category_hours(request, bc_id):
     """Часы подачи раздела: «завтраки до 11:00»."""
     bc = get_object_or_404(BranchCategory, id=bc_id)
-    if not _has_branch_access(request.user, bc.branch):
+    if not _has_branch_access(request.user, bc.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     bc.available_from = _time_or_none(request.POST.get("available_from"))
@@ -1908,7 +2167,7 @@ def category_hours(request, bc_id):
 @login_required(login_url="dashboard:login")
 def category_add(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     category_id = request.POST.get("category_id")
@@ -1942,7 +2201,7 @@ def category_add(request, branch_id):
 def category_create(request, branch_id):
     """Create a brand-new Category for the restaurant and add it to the branch."""
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     name_ru = request.POST.get("name_ru", "").strip()
@@ -1990,7 +2249,7 @@ def category_create(request, branch_id):
 def category_edit(request, cat_id):
     """Edit name fields of a Category (must belong to a restaurant the user can access)."""
     cat = get_object_or_404(Category, id=cat_id)
-    if not Membership.objects.filter(user=request.user, restaurant=cat.menu_set.restaurant).exists():
+    if not _restaurant_access(request.user, cat.menu_set.restaurant, "menu"):
         return JsonResponse({"ok": False}, status=403)
 
     name_ru = request.POST.get("name_ru", "").strip()
@@ -2009,7 +2268,7 @@ def category_edit(request, cat_id):
 @login_required(login_url="dashboard:login")
 def category_toggle(request, bc_id):
     bc = get_object_or_404(BranchCategory, id=bc_id)
-    if not _has_branch_access(request.user, bc.branch):
+    if not _has_branch_access(request.user, bc.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     bc.is_active = not bc.is_active
     bc.save(update_fields=["is_active", "updated_at"])
@@ -2020,7 +2279,7 @@ def category_toggle(request, bc_id):
 @login_required(login_url="dashboard:login")
 def category_reorder(request, bc_id):
     bc = get_object_or_404(BranchCategory, id=bc_id)
-    if not _has_branch_access(request.user, bc.branch):
+    if not _has_branch_access(request.user, bc.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     try:
         sort_order = int(request.POST.get("sort_order", bc.sort_order))
@@ -2035,7 +2294,7 @@ def category_reorder(request, bc_id):
 @login_required(login_url="dashboard:login")
 def category_remove(request, bc_id):
     bc = get_object_or_404(BranchCategory, id=bc_id)
-    if not _has_branch_access(request.user, bc.branch):
+    if not _has_branch_access(request.user, bc.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     bc.delete()
     return JsonResponse({"ok": True})
@@ -2043,10 +2302,9 @@ def category_remove(request, bc_id):
 
 # ── MENU SETS (сеты категорий) ────────────────────────────────────────────────
 
-def _has_restaurant_access(user, restaurant):
-    if user.is_superuser:
-        return True
-    return Membership.objects.filter(user=user, restaurant=restaurant).exists()
+def _has_restaurant_access(user, restaurant, perm="menu"):
+    """Сеты категорий — это меню, поэтому по умолчанию спрашиваем его."""
+    return _restaurant_access(user, restaurant, perm)
 
 
 @login_required(login_url="dashboard:login")
@@ -2154,7 +2412,7 @@ def ms_category_delete(request, category_id):
 @login_required(login_url="dashboard:login")
 def branch_tables(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "settings"):
         return redirect("dashboard:home")
     floors = branch.floors.prefetch_related("places").order_by("sort_order", "id")
     from reservations.models import Booking
@@ -2175,7 +2433,7 @@ def branch_tables(request, branch_id):
 @login_required(login_url="dashboard:login")
 def table_toggle_active(request, table_id):
     place = get_object_or_404(Place, id=table_id)
-    if not _has_branch_access(request.user, place.floor.branch):
+    if not _has_branch_access(request.user, place.floor.branch, "settings"):
         return JsonResponse({"ok": False}, status=403)
     place.is_active = not place.is_active
     place.save(update_fields=["is_active"])
@@ -2188,7 +2446,7 @@ def booking_close(request, booking_id):
     from reservations.models import Booking as Bk
     from django.utils import timezone as tz
     bk = get_object_or_404(Bk, id=booking_id)
-    if not _has_branch_access(request.user, bk.branch):
+    if not _has_branch_access(request.user, bk.branch, "orders"):
         return JsonResponse({"ok": False}, status=403)
     bk.status = Bk.Status.CLOSED
     bk.closed_at = tz.now()
@@ -2200,7 +2458,7 @@ def booking_close(request, booking_id):
 @login_required(login_url="dashboard:login")
 def floor_add(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "settings"):
         return JsonResponse({"ok": False}, status=403)
     name = request.POST.get("name", "").strip() or "Зал"
     floor = Floor.objects.create(branch=branch, name_ru=name)
@@ -2211,7 +2469,7 @@ def floor_add(request, branch_id):
 @login_required(login_url="dashboard:login")
 def floor_delete(request, floor_id):
     floor = get_object_or_404(Floor, id=floor_id)
-    if not _has_branch_access(request.user, floor.branch):
+    if not _has_branch_access(request.user, floor.branch, "settings"):
         return JsonResponse({"ok": False}, status=403)
     floor.delete()
     return JsonResponse({"ok": True})
@@ -2221,7 +2479,7 @@ def floor_delete(request, floor_id):
 @login_required(login_url="dashboard:login")
 def floor_rename(request, floor_id):
     floor = get_object_or_404(Floor, id=floor_id)
-    if not _has_branch_access(request.user, floor.branch):
+    if not _has_branch_access(request.user, floor.branch, "settings"):
         return JsonResponse({"ok": False}, status=403)
     name = request.POST.get("name", "").strip()
     if not name:
@@ -2235,7 +2493,7 @@ def floor_rename(request, floor_id):
 @login_required(login_url="dashboard:login")
 def table_add(request, floor_id):
     floor = get_object_or_404(Floor, id=floor_id)
-    if not _has_branch_access(request.user, floor.branch):
+    if not _has_branch_access(request.user, floor.branch, "settings"):
         return JsonResponse({"ok": False}, status=403)
 
     seats = max(1, int(request.POST.get("seats") or 2))
@@ -2263,7 +2521,7 @@ def table_add(request, floor_id):
 @login_required(login_url="dashboard:login")
 def table_delete(request, table_id):
     place = get_object_or_404(Place, id=table_id)
-    if not _has_branch_access(request.user, place.floor.branch):
+    if not _has_branch_access(request.user, place.floor.branch, "settings"):
         return JsonResponse({"ok": False}, status=403)
     place.delete()
     return JsonResponse({"ok": True})
@@ -2298,7 +2556,7 @@ from django.db.models import Prefetch as _Prefetch
 @login_required(login_url="dashboard:login")
 def pos(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "pos")):
         return redirect("dashboard:home")
 
     categories = (
@@ -2448,7 +2706,7 @@ def _pos_save_cx(order, prepared_cx):
 @transaction.atomic
 def pos_order_create(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "pos")):
         return JsonResponse({"ok": False}, status=403)
 
     try:
@@ -2688,7 +2946,7 @@ def pos_order_create(request, branch_id):
 def pos_table_close(request, order_id):
     """Закрыть счёт стола — принять оплату. Закрывает ВСЕ открытые заказы на столе."""
     order = get_object_or_404(Order, id=order_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch, "pos")):
         return JsonResponse({"ok": False}, status=403)
 
     if order.status == Order.Status.CLOSED:
@@ -2750,7 +3008,7 @@ def pos_table_order_json(request, place_id):
     from reservations.models import Place
     place = get_object_or_404(Place, id=place_id)
     branch = place.floor.branch
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "pos")):
         return JsonResponse({"ok": False}, status=403)
 
     order = (
@@ -2794,7 +3052,7 @@ def pos_table_order_json(request, place_id):
 @login_required(login_url="dashboard:login")
 def pos_order_status(request, order_id):
     order = get_object_or_404(Order, id=order_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch, "pos")):
         return JsonResponse({"ok": False}, status=403)
 
     # Статус, печать и возврат остатков — в orders/flow.py: тем же путём
@@ -2816,7 +3074,7 @@ def pos_order_status(request, order_id):
 @login_required(login_url="dashboard:login")
 def pos_live_orders(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "pos")):
         return JsonResponse({"ok": False}, status=403)
 
     orders = (
@@ -2879,7 +3137,7 @@ def pos_receipt(request, order_id):
         .select_related("branch__restaurant", "table_place"),
         id=order_id,
     )
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch, "pos")):
         return redirect("dashboard:home")
     return render(request, "dashboard/receipt.html", {"order": order})
 
@@ -2889,7 +3147,7 @@ def pos_receipt(request, order_id):
 @login_required(login_url="dashboard:login")
 def pos_inventory(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "pos")):
         return redirect("dashboard:home")
 
     if request.method == "POST":
@@ -2946,7 +3204,7 @@ def pos_report(request, branch_id):
     from orders.models import OrderItem as _OI, ConstructorOrderItem
 
     branch = get_object_or_404(Branch, id=branch_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "reports")):
         return redirect("dashboard:home")
 
     today = _date.today()
@@ -3138,7 +3396,7 @@ def pos_report(request, branch_id):
 def pos_history(request, branch_id):
     from datetime import date as _date, datetime as _dt
     branch = get_object_or_404(Branch, id=branch_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, branch, "pos")):
         return redirect("dashboard:home")
 
     today = _date.today()
@@ -3172,7 +3430,7 @@ def pos_history(request, branch_id):
 @login_required(login_url="dashboard:login")
 def pos_order_cancel(request, order_id):
     order = get_object_or_404(Order, id=order_id)
-    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch)):
+    if not (request.user.is_staff or request.user.is_superuser or _has_branch_access(request.user, order.branch, "pos")):
         return JsonResponse({"ok": False}, status=403)
 
     if order.status == Order.Status.CANCELLED:
@@ -3205,7 +3463,7 @@ def pos_order_cancel(request, order_id):
 def constructor_list(request, branch_id):
     from catalog.models import BranchItem
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return redirect("dashboard:home")
     constructors = branch.dish_constructors.prefetch_related(
         "groups__ingredients__branch_item__item",
@@ -3234,7 +3492,7 @@ def constructor_list(request, branch_id):
 @login_required(login_url="dashboard:login")
 def constructor_add(request, branch_id):
     branch = get_object_or_404(Branch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     name       = request.POST.get("name", "").strip()
     base_price = request.POST.get("base_price", "0").strip() or "0"
@@ -3259,7 +3517,7 @@ def constructor_add(request, branch_id):
 @login_required(login_url="dashboard:login")
 def constructor_photo_update(request, cx_id):
     cx = get_object_or_404(DishConstructor, id=cx_id)
-    if not _has_branch_access(request.user, cx.branch):
+    if not _has_branch_access(request.user, cx.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     photo = request.FILES.get("photo")
     if not photo:
@@ -3273,7 +3531,7 @@ def constructor_photo_update(request, cx_id):
 @login_required(login_url="dashboard:login")
 def constructor_delete(request, cx_id):
     cx = get_object_or_404(DishConstructor, id=cx_id)
-    if not _has_branch_access(request.user, cx.branch):
+    if not _has_branch_access(request.user, cx.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     cx.delete()
     return JsonResponse({"ok": True})
@@ -3283,7 +3541,7 @@ def constructor_delete(request, cx_id):
 @login_required(login_url="dashboard:login")
 def constructor_toggle(request, cx_id):
     cx = get_object_or_404(DishConstructor, id=cx_id)
-    if not _has_branch_access(request.user, cx.branch):
+    if not _has_branch_access(request.user, cx.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     cx.is_active = not cx.is_active
     cx.save(update_fields=["is_active"])
@@ -3294,7 +3552,7 @@ def constructor_toggle(request, cx_id):
 @login_required(login_url="dashboard:login")
 def constructor_group_add(request, cx_id):
     cx = get_object_or_404(DishConstructor, id=cx_id)
-    if not _has_branch_access(request.user, cx.branch):
+    if not _has_branch_access(request.user, cx.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     name       = request.POST.get("name", "").strip()
     min_select = int(request.POST.get("min_select", 1) or 1)
@@ -3309,7 +3567,7 @@ def constructor_group_add(request, cx_id):
 @login_required(login_url="dashboard:login")
 def constructor_group_delete(request, group_id):
     g = get_object_or_404(ConstructorGroup, id=group_id)
-    if not _has_branch_access(request.user, g.constructor.branch):
+    if not _has_branch_access(request.user, g.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     g.delete()
     return JsonResponse({"ok": True})
@@ -3319,7 +3577,7 @@ def constructor_group_delete(request, group_id):
 @login_required(login_url="dashboard:login")
 def constructor_ingredient_add(request, group_id):
     g = get_object_or_404(ConstructorGroup, id=group_id)
-    if not _has_branch_access(request.user, g.constructor.branch):
+    if not _has_branch_access(request.user, g.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     name  = request.POST.get("name", "").strip()
     desc  = request.POST.get("description", "").strip()
@@ -3346,7 +3604,7 @@ def constructor_ingredient_from_menu(request, group_id):
     """Добавить позицию в категорию конструктора из существующего блюда меню."""
     from catalog.models import BranchItem
     g = get_object_or_404(ConstructorGroup, id=group_id)
-    if not _has_branch_access(request.user, g.constructor.branch):
+    if not _has_branch_access(request.user, g.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     bi_id = request.POST.get("branch_item_id")
     bi = get_object_or_404(BranchItem, id=bi_id, branch=g.constructor.branch)
@@ -3368,7 +3626,7 @@ def constructor_ingredient_from_menu(request, group_id):
 @login_required(login_url="dashboard:login")
 def constructor_ingredient_delete(request, ing_id):
     ing = get_object_or_404(ConstructorIngredient, id=ing_id)
-    if not _has_branch_access(request.user, ing.group.constructor.branch):
+    if not _has_branch_access(request.user, ing.group.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     ing.delete()
     return JsonResponse({"ok": True})
@@ -3379,7 +3637,7 @@ def constructor_ingredient_delete(request, ing_id):
 def constructor_ingredient_update(request, ing_id):
     """Обновить цену (и имя, если ручной) ингредиента."""
     ing = get_object_or_404(ConstructorIngredient, id=ing_id)
-    if not _has_branch_access(request.user, ing.group.constructor.branch):
+    if not _has_branch_access(request.user, ing.group.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     price_raw = request.POST.get("price", "").strip()
     if price_raw != "":
@@ -3400,7 +3658,7 @@ def constructor_ingredient_update(request, ing_id):
 def constructor_ingredient_stock_update(request, ing_id):
     """Привязать позицию конструктора к ингредиенту склада."""
     ing = get_object_or_404(ConstructorIngredient, id=ing_id)
-    if not _has_branch_access(request.user, ing.group.constructor.branch):
+    if not _has_branch_access(request.user, ing.group.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     from techcards.models import Ingredient as _Ingredient
     wi_id = request.POST.get("warehouse_ingredient_id", "").strip()
@@ -3426,7 +3684,7 @@ def constructor_ingredient_stock_update(request, ing_id):
 def constructor_group_update(request, group_id):
     """Обновить min/max группы."""
     g = get_object_or_404(ConstructorGroup, id=group_id)
-    if not _has_branch_access(request.user, g.constructor.branch):
+    if not _has_branch_access(request.user, g.constructor.branch, "menu"):
         return JsonResponse({"ok": False}, status=403)
     try:
         min_s = int(request.POST.get("min_select", g.min_select))

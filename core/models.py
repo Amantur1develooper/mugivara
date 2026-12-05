@@ -399,17 +399,37 @@ class PromoCode(TimeStampedModel):
 
 
 class Membership(TimeStampedModel):
+    """Кто и что может делать в заведении.
+
+    Пустой branch — доступ ко всем филиалам; заполненный — только к нему.
+    Пустая role — наследие записей, заведённых до появления ролей: такие
+    пользователи и так всем распоряжались, поэтому считаем их владельцами.
+    Галочки по умолчанию включены — иначе у всех, кому доступ выдали
+    раньше, он молча обрезался бы при обновлении.
+    """
+
     class Role(models.TextChoices):
-        OWNER = "owner", "Owner"
-        MANAGER = "manager", "Manager"
-        CASHIER = "cashier", "Cashier"
-        KITCHEN = "kitchen", "Kitchen"
+        OWNER = "owner", "Владелец"
+        MANAGER = "manager", "Управляющий"
+        CASHIER = "cashier", "Кассир"
+        KITCHEN = "kitchen", "Кухня"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE)
-    branch = models.ForeignKey(Branch, on_delete=models.SET_NULL, null=True, blank=True)
-    role = models.CharField(max_length=20, choices=Role.choices)
-        
+    branch = models.ForeignKey(Branch, on_delete=models.SET_NULL, null=True, blank=True,
+                               verbose_name="Филиал", help_text="Пусто — все филиалы")
+    role = models.CharField("Роль", max_length=20, choices=Role.choices, blank=True)
+
+    is_active = models.BooleanField(
+        "Доступ включён", default=True,
+        help_text="Снимите галочку, чтобы отключить сотрудника, не удаляя его")
+
+    can_pos      = models.BooleanField("Касса", default=True)
+    can_orders   = models.BooleanField("Заказы и брони", default=True)
+    can_menu     = models.BooleanField("Меню и цены", default=True)
+    can_reports  = models.BooleanField("Отчёты и статистика", default=True)
+    can_settings = models.BooleanField("Настройки заведения", default=True)
+
     class Meta:
         verbose_name = "Доступ к ресторану"
         verbose_name_plural = "Доступы к ресторанам"
@@ -417,7 +437,15 @@ class Membership(TimeStampedModel):
 
     def __str__(self):
         branch_str = f" / {self.branch.name_ru}" if self.branch else " / все филиалы"
-        return f"{self.user} → {self.restaurant}{branch_str} ({self.role})"
+        return f"{self.user} → {self.restaurant}{branch_str} ({self.role or 'владелец'})"
+
+    @property
+    def is_owner(self):
+        return self.role in ("", self.Role.OWNER)
+
+    @property
+    def role_label(self):
+        return self.get_role_display() if self.role else "Владелец"
 
 
 class PageView(models.Model):

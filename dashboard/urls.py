@@ -45,6 +45,13 @@ urlpatterns = [
     path("review/<int:review_id>/update/",   views.review_update,  name="review_update"),
     path("branch/<int:branch_id>/reviews/add/", views.review_add,  name="review_add"),
     path("restaurant/<int:restaurant_id>/reviews/", views.restaurant_reviews, name="restaurant_reviews"),
+
+    # Персонал заведения: владелец заводит сотрудников и раздаёт им доступ
+    path("restaurant/<int:restaurant_id>/staff/",            views.staff_list,  name="staff_list"),
+    path("restaurant/<int:restaurant_id>/staff/add/",        views.staff_add,   name="staff_add"),
+    path("restaurant/<int:restaurant_id>/staff/<int:membership_id>/edit/",     views.staff_edit,     name="staff_edit"),
+    path("restaurant/<int:restaurant_id>/staff/<int:membership_id>/password/", views.staff_password, name="staff_password"),
+    path("restaurant/<int:restaurant_id>/staff/<int:membership_id>/delete/",   views.staff_delete,   name="staff_delete"),
     path("branch/<int:branch_id>/add-item/",    views.item_add,           name="item_add"),
     path("branch/<int:branch_id>/categories/", views.branch_categories,  name="branch_categories"),
     path("branch/<int:branch_id>/categories/add/",    views.category_add,    name="category_add"),

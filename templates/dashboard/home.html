@@ -175,16 +175,26 @@
     <div class="rest-header">
       <div class="rest-name">{{ item.restaurant.name_ru }}</div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
+        {% if item.p.orders %}
         <a href="{% url 'dashboard:restaurant_reviews' item.restaurant.id %}" class="db-btn db-btn-ghost db-btn-sm">
           ⭐ Отзывы
         </a>
+        {% endif %}
+        {% if item.p.settings %}
         <a href="{% url 'dashboard:restaurant_edit' item.restaurant.id %}" class="db-btn db-btn-ghost db-btn-sm">
           ✏️ Описание
         </a>
+        {% endif %}
+        {% if item.is_owner %}
+        <a href="{% url 'dashboard:staff_list' item.restaurant.id %}" class="db-btn db-btn-ghost db-btn-sm">
+          👥 Персонал
+        </a>
+        {% endif %}
       </div>
     </div>
 
     {# ── Выручка ── #}
+    {% if item.p.reports %}
     <div class="rev-widget" id="rev-{{ item.restaurant.id }}">
       <span class="rev-label">💰 Выручка</span>
       <div class="rev-tabs">
@@ -213,6 +223,7 @@
         📊 Сводный отчёт по всем филиалам
       </a>
     </div>
+    {% endif %}
     {% endif %}
 
     {# ── Филиалы ── #}
@@ -251,21 +262,21 @@
 
         <div class="branch-actions">
           <div class="branch-actions-row">
-            <a href="{% url 'dashboard:branch_items' branch.id %}" class="ba ba-primary">🍽 Меню и цены</a>
-            <a href="{% url 'dashboard:pos' branch.id %}" class="ba ba-pos">🖥️ Касса</a>
+            {% if item.p.menu %}<a href="{% url 'dashboard:branch_items' branch.id %}" class="ba ba-primary">🍽 Меню и цены</a>{% endif %}
+            {% if item.p.pos %}<a href="{% url 'dashboard:pos' branch.id %}" class="ba ba-pos">🖥️ Касса</a>{% endif %}
           </div>
           <div class="branch-actions-row">
-            <a href="{% url 'dashboard:branch_edit' branch.id %}" class="ba">⚙️ Настройки</a>
-            <a href="{% url 'dashboard:branch_categories' branch.id %}" class="ba">📂 Категории</a>
+            {% if item.p.settings %}<a href="{% url 'dashboard:branch_edit' branch.id %}" class="ba">⚙️ Настройки</a>{% endif %}
+            {% if item.p.menu %}<a href="{% url 'dashboard:branch_categories' branch.id %}" class="ba">📂 Категории</a>{% endif %}
           </div>
           <div class="branch-actions-row">
-            <a href="{% url 'dashboard:branch_tables' branch.id %}" class="ba">🪑 Столики</a>
-            <a href="{% url 'dashboard:constructor_list' branch.id %}" class="ba">🧩 Конструктор</a>
-            <a href="{% url 'dashboard:promo_list' branch.id %}" class="ba">🎟 Промо</a>
+            {% if item.p.settings %}<a href="{% url 'dashboard:branch_tables' branch.id %}" class="ba">🪑 Столики</a>{% endif %}
+            {% if item.p.menu %}<a href="{% url 'dashboard:constructor_list' branch.id %}" class="ba">🧩 Конструктор</a>{% endif %}
+            {% if item.p.settings %}<a href="{% url 'dashboard:promo_list' branch.id %}" class="ba">🎟 Промо</a>{% endif %}
           </div>
           <div class="branch-actions-row">
-            <a href="{% url 'dashboard:branch_report' branch.id %}" class="ba">📑 Отчёты по часам</a>
-            <a href="{% url 'dashboard:branch_reviews' branch.id %}" class="ba">⭐ Отзывы</a>
+            {% if item.p.reports %}<a href="{% url 'dashboard:branch_report' branch.id %}" class="ba">📑 Отчёты по часам</a>{% endif %}
+            {% if item.p.orders %}<a href="{% url 'dashboard:branch_reviews' branch.id %}" class="ba">⭐ Отзывы</a>{% endif %}
           </div>
         </div>
       </div>

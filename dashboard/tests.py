@@ -273,3 +273,210 @@ class BranchSignaturePickerTests(TestCase):
         self._post(str(alien.id))
         alien.refresh_from_db()
         self.assertFalse(alien.is_signature)
+
+
+# ── ДОСТУП СОТРУДНИКОВ ──────────────────────────────────────────────────────
+
+class StaffAccessTests(TestCase):
+    """Сотрудник видит только свой филиал и только открытые ему разделы."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.models import Membership
+        U = get_user_model()
+        cls.rest = Restaurant.objects.create(name_ru="Сеть", slug="t-staff")
+        cls.centre = Branch.objects.create(restaurant=cls.rest, name_ru="Центр")
+        cls.south  = Branch.objects.create(restaurant=cls.rest, name_ru="Юг")
+
+        cls.owner = U.objects.create_user("owner-staff", password="pw12345678")
+        Membership.objects.create(user=cls.owner, restaurant=cls.rest)
+
+        # Кассир: только «Центр», без отчётов и настроек.
+        cls.cashier = U.objects.create_user("cashier-staff", password="pw12345678")
+        Membership.objects.create(
+            user=cls.cashier, restaurant=cls.rest, branch=cls.centre,
+            role=Membership.Role.CASHIER,
+            can_pos=True, can_orders=True,
+            can_menu=False, can_reports=False, can_settings=False)
+
+    def test_cashier_cannot_open_other_branch(self):
+        self.client.force_login(self.cashier)
+        own = self.client.get(reverse("dashboard:pos", args=[self.centre.id]))
+        other = self.client.get(reverse("dashboard:pos", args=[self.south.id]))
+        self.assertEqual(own.status_code, 200)
+        self.assertEqual(other.status_code, 302)
+
+    def test_cashier_has_no_reports(self):
+        self.client.force_login(self.cashier)
+        r = self.client.get(reverse("dashboard:branch_report", args=[self.centre.id]))
+        self.assertEqual(r.status_code, 302)
+
+    def test_cashier_cannot_edit_settings_or_menu(self):
+        self.client.force_login(self.cashier)
+        for name in ("branch_edit", "branch_items"):
+            with self.subTest(view=name):
+                r = self.client.get(reverse(f"dashboard:{name}", args=[self.centre.id]))
+                self.assertEqual(r.status_code, 302)
+
+    def test_owner_keeps_everything(self):
+        self.client.force_login(self.owner)
+        for name, arg in (("pos", self.south.id), ("branch_report", self.south.id),
+                          ("branch_edit", self.south.id)):
+            with self.subTest(view=name):
+                r = self.client.get(reverse(f"dashboard:{name}", args=[arg]))
+                self.assertEqual(r.status_code, 200)
+
+    def test_home_shows_only_allowed_branch(self):
+        self.client.force_login(self.cashier)
+        h = self.client.get(reverse("dashboard:home")).content.decode()
+        self.assertIn("Центр", h)
+        self.assertNotIn("Юг", h)
+
+    def test_home_hides_revenue_without_reports(self):
+        self.client.force_login(self.cashier)
+        h = self.client.get(reverse("dashboard:home")).content.decode()
+        self.assertNotIn("💰 Выручка", h)
+
+    def test_legacy_membership_without_role_is_owner(self):
+        """Записи, заведённые до появления ролей, остаются владельцами."""
+        from core import access
+        self.assertTrue(access.is_owner(self.owner, self.rest.id))
+        self.assertEqual(access.perms_of(self.owner, self.rest.id), set(access.PERMS))
+
+    def test_disabled_membership_loses_access(self):
+        from core.models import Membership
+        Membership.objects.filter(user=self.cashier).update(is_active=False)
+        self.client.force_login(self.cashier)
+        r = self.client.get(reverse("dashboard:pos", args=[self.centre.id]))
+        self.assertEqual(r.status_code, 302)
+
+
+class StaffManagementTests(TestCase):
+    """Владелец заводит персонал сам; остальные этой страницы не видят."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from core.models import Membership
+        U = get_user_model()
+        cls.rest = Restaurant.objects.create(name_ru="Кафе", slug="t-staff-mgmt")
+        cls.branch = Branch.objects.create(restaurant=cls.rest, name_ru="Центр")
+        cls.owner = U.objects.create_user("owner-mgmt", password="pw12345678")
+        Membership.objects.create(user=cls.owner, restaurant=cls.rest)
+        cls.manager = U.objects.create_user("manager-mgmt", password="pw12345678")
+        Membership.objects.create(user=cls.manager, restaurant=cls.rest,
+                                  role=Membership.Role.MANAGER)
+        cls.url = reverse("dashboard:staff_list", args=[cls.rest.id])
+
+    def test_only_owner_opens_the_page(self):
+        self.client.force_login(self.manager)
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_owner_creates_cashier_scoped_to_one_branch(self):
+        from core.models import Membership
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dashboard:staff_add", args=[self.rest.id]), {
+            "username": "kassir-1", "password": "Sekret-2026!",
+            "role": Membership.Role.CASHIER, "branch": self.branch.id,
+            "can_pos": "on", "can_orders": "on",
+        })
+        m = Membership.objects.get(user__username="kassir-1")
+        self.assertEqual(m.branch, self.branch)
+        self.assertTrue(m.can_pos)
+        self.assertFalse(m.can_reports)
+        self.assertFalse(m.can_settings)
+
+    def test_weak_password_is_rejected(self):
+        from core.models import Membership
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dashboard:staff_add", args=[self.rest.id]), {
+            "username": "kassir-2", "password": "123",
+            "role": Membership.Role.CASHIER,
+        })
+        self.assertFalse(Membership.objects.filter(user__username="kassir-2").exists())
+
+    def test_duplicate_login_is_rejected(self):
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dashboard:staff_add", args=[self.rest.id]), {
+            "username": "manager-mgmt", "password": "Sekret-2026!",
+            "role": "cashier",
+        })
+        self.assertEqual(get_user_model().objects.filter(
+            username="manager-mgmt").count(), 1)
+
+    def test_branch_of_another_restaurant_is_refused(self):
+        from core.models import Membership
+        other = Restaurant.objects.create(name_ru="Чужое", slug="t-staff-other")
+        alien = Branch.objects.create(restaurant=other, name_ru="Чужой филиал")
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dashboard:staff_add", args=[self.rest.id]), {
+            "username": "kassir-3", "password": "Sekret-2026!",
+            "role": "cashier", "branch": alien.id,
+        })
+        self.assertFalse(Membership.objects.filter(user__username="kassir-3").exists())
+
+    def test_owner_rights_cannot_be_cut_through_the_form(self):
+        from core.models import Membership
+        m = Membership.objects.get(user=self.owner, restaurant=self.rest)
+        self.client.force_login(self.owner)
+        self.client.post(reverse("dashboard:staff_edit", args=[self.rest.id, m.id]),
+                         {"role": "cashier"})
+        m.refresh_from_db()
+        self.assertEqual(m.role, "")
+
+    def test_owner_changes_staff_password(self):
+        from core.models import Membership
+        m = Membership.objects.get(user=self.manager, restaurant=self.rest)
+        self.client.force_login(self.owner)
+        self.client.post(
+            reverse("dashboard:staff_password", args=[self.rest.id, m.id]),
+            {"password": "Novyi-Parol-2026!"})
+        self.manager.refresh_from_db()
+        self.assertTrue(self.manager.check_password("Novyi-Parol-2026!"))
+
+
+class OwnPasswordChangeTests(TestCase):
+    """Пароль меняется в профиле и только со старым паролем на руках."""
+
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            "owner-pw", password="Staryi-Parol-1!")
+        self.client.force_login(self.user)
+        self.url = reverse("dashboard:profile")
+
+    def _post(self, **extra):
+        data = {"form": "password", "old_password": "Staryi-Parol-1!",
+                "new_password": "Novyi-Parol-2026!",
+                "new_password2": "Novyi-Parol-2026!"}
+        data.update(extra)
+        return self.client.post(self.url, data)
+
+    def test_password_changes(self):
+        self._post()
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Novyi-Parol-2026!"))
+
+    def test_session_survives_the_change(self):
+        """После смены пароля человека не должно выкидывать из кабинета."""
+        self._post()
+        self.assertEqual(self.client.get(self.url).status_code, 200)
+
+    def test_wrong_old_password_is_refused(self):
+        self._post(old_password="not-the-one")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Staryi-Parol-1!"))
+
+    def test_mismatched_confirmation_is_refused(self):
+        self._post(new_password2="Drugoi-Parol-2026!")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Staryi-Parol-1!"))
+
+    def test_weak_password_is_refused(self):
+        self._post(new_password="12345678", new_password2="12345678")
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password("Staryi-Parol-1!"))
+
+    def test_phone_form_still_works(self):
+        self.client.post(self.url, {"phone": "+996700123456"})
+        self.assertEqual(self.user.profile.phone, "+996700123456")

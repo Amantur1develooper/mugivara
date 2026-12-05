@@ -94,8 +94,11 @@ def _user_ids(user):
     def ids(model, field):
         return list(model.objects.filter(user=user).values_list(field, flat=True))
 
+    # Ресторан отдельно: сотруднику могли выдать доступ к точке без права
+    # смотреть деньги. Остальные направления пока без разбивки по разделам.
+    from core.access import restaurant_ids_with
     return {
-        "restaurant": ids(Membership, "restaurant_id"),
+        "restaurant": sorted(restaurant_ids_with(user, "reports") or []),
         "store":      ids(StoreMembership, "store_id"),
         "pharmacy":   ids(PharmacyMembership, "pharmacy_id"),
         "hotel":      ids(HotelMembership, "hotel_id"),
@@ -360,13 +363,18 @@ def reports_export(request):
 # ── Отчёт по филиалу кафе: детализация до часов ───────────────────────────────
 
 def _branch_or_403(request, branch_id):
-    """Филиал с проверкой доступа. Возвращает (branch, None) либо (None, redirect)."""
+    """Филиал с проверкой доступа. Возвращает (branch, None) либо (None, redirect).
+
+    Отчёт по филиалу — это выручка, поэтому мало попасть в заведение:
+    нужен и сам филиал, и право «Отчёты».
+    """
     from django.shortcuts import get_object_or_404, redirect as _redirect
-    from core.models import Branch, Membership
+    from core.access import branch_allowed
+    from core.models import Branch
     branch = get_object_or_404(Branch.objects.select_related("restaurant"), id=branch_id)
     user = request.user
     allowed = (user.is_staff or user.is_superuser
-               or Membership.objects.filter(user=user, restaurant=branch.restaurant).exists())
+               or branch_allowed(user, branch, "reports"))
     if not allowed:
         return None, _redirect("dashboard:home")
     return branch, None
@@ -631,11 +639,12 @@ def branch_report_export(request, branch_id):
 
 def _restaurant_or_403(request, restaurant_id):
     from django.shortcuts import get_object_or_404, redirect as _redirect
-    from core.models import Membership, Restaurant
+    from core.access import has_perm
+    from core.models import Restaurant
     rest = get_object_or_404(Restaurant, id=restaurant_id)
     user = request.user
     allowed = (user.is_staff or user.is_superuser
-               or Membership.objects.filter(user=user, restaurant=rest).exists())
+               or has_perm(user, rest.id, "reports"))
     if not allowed:
         return None, _redirect("dashboard:home")
     return rest, None

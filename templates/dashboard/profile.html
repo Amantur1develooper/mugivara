@@ -56,5 +56,57 @@
     </form>
 
   </div>
+
+  {% comment %}
+    Смена пароля. Раньше пароль мог поменять только администратор
+    платформы через админку — владелец кафе писал нам.
+  {% endcomment %}
+  <div style="background:var(--card);border:1px solid var(--border);border-radius:18px;padding:28px;margin-top:18px">
+
+    <div style="font-family:'Unbounded',sans-serif;font-weight:800;font-size:14px;color:var(--text);margin-bottom:16px">
+      🔑 Смена пароля
+    </div>
+
+    {% if pw_success %}
+    <div style="background:rgba(16,185,129,.1);border:1px solid rgba(16,185,129,.25);border-radius:10px;padding:11px 14px;font-size:13px;font-weight:600;color:#10b981;margin-bottom:18px">
+      ✓ Пароль изменён. Входите с новым — на этом устройстве выходить не нужно.
+    </div>
+    {% endif %}
+
+    {% if pw_error %}
+    <div style="background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:11px 14px;font-size:13px;font-weight:600;color:#ef4444;margin-bottom:18px">
+      {{ pw_error }}
+    </div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="form" value="password">
+
+      <div class="db-form-group">
+        <label class="db-label" for="old_password">Текущий пароль</label>
+        <input class="db-input" id="old_password" name="old_password" type="password"
+               autocomplete="current-password" required>
+      </div>
+
+      <div class="db-form-group">
+        <label class="db-label" for="new_password">Новый пароль</label>
+        <input class="db-input" id="new_password" name="new_password" type="password"
+               autocomplete="new-password" required>
+        <div class="db-hint">Не короче 8 символов и не слишком простой.</div>
+      </div>
+
+      <div class="db-form-group">
+        <label class="db-label" for="new_password2">Новый пароль ещё раз</label>
+        <input class="db-input" id="new_password2" name="new_password2" type="password"
+               autocomplete="new-password" required>
+      </div>
+
+      <button type="submit" class="db-btn db-btn-primary" style="width:100%;padding:12px">
+        Сменить пароль
+      </button>
+    </form>
+
+  </div>
 </div>
 {% endblock %}
