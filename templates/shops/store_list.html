@@ -4,6 +4,7 @@
 {% block title %}{% trans "Магазины" %}{% endblock %}
 
 {% block head_extra %}
+{% include "public_site/_food_cat_styles.html" %}
 <style>
 /* ── WRAP ── */
 .sl-wrap {
@@ -314,6 +315,9 @@
     </form>
   </div>
 
+  {% include "public_site/_shop_icons.html" %}
+  {% include "public_site/_shop_cats.html" %}
+
   <div class="sl-grid">
     {% for c in stores %}
     <a class="sc" href="{% url 'shops:store_detail' c.slug %}">
@@ -341,7 +345,12 @@
     <div class="sl-empty">
       <div class="sl-empty-icon">🔍</div>
       <h3>{% trans "Ничего не найдено" %}</h3>
-      <p>{% trans "Попробуйте другой запрос." %}</p>
+      {% if shop_cat_slug %}
+        <p>{% trans "В этой категории пока нет магазинов." %}</p>
+        <p><a href="{{ shop_cat_base_url }}">{% trans "Смотреть все магазины →" %}</a></p>
+      {% else %}
+        <p>{% trans "Попробуйте другой запрос." %}</p>
+      {% endif %}
     </div>
     {% endfor %}
   </div>

@@ -80,12 +80,38 @@ def _is_valid_kg_phone(phone: str) -> bool:
 
 def store_list(request):
     import json
+    from collections import Counter
+    from shops.models import ShopCategory
+
     q = (request.GET.get("q") or "").strip()
     # порядок задаётся рейтингом (Meta.ordering у Store): выше оценка — выше
     # в списке, магазины без оценки идут следом по алфавиту
-    stores = Store.objects.filter(is_active=True)
+    stores = Store.objects.filter(is_active=True).prefetch_related("shop_categories")
     if q:
         stores = stores.filter(name_ru__icontains=q)
+
+    # Категорию берём из адреса, а не с клиента: ссылкой «все цветочные»
+    # тогда можно поделиться, и она переживёт перезагрузку.
+    stores = list(stores)
+    counts = Counter(c.slug for s in stores for c in s.shop_categories.all())
+
+    # Проверяем категорию по справочнику, а не по найденному: иначе при
+    # поиске, который ничего не оставил в выбранной категории, фильтр
+    # молча слетал и человеку показывали магазины из других категорий.
+    known = {c.slug: c for c in ShopCategory.objects.filter(is_active=True)}
+    scat = (request.GET.get("scat") or "").strip()
+    if scat not in known:
+        scat = ""
+
+    # В полосе — непустые категории и обязательно выбранная, даже если
+    # в ней сейчас ноль: иначе не видно, какой фильтр включён.
+    shop_cats = [c for c in known.values() if counts.get(c.slug) or c.slug == scat]
+    for c in shop_cats:
+        c.card_count = counts.get(c.slug, 0)
+
+    if scat:
+        stores = [s for s in stores
+                  if any(c.slug == scat for c in s.shop_categories.all())]
 
     map_points = []
     for b in StoreBranch.objects.filter(is_active=True, lat__isnull=False, lon__isnull=False).select_related("store"):
@@ -101,6 +127,9 @@ def store_list(request):
     return render(request, "shops/store_list.html", {
         "stores": stores,
         "q": q,
+        "shop_cats": shop_cats,
+        "shop_cat_slug": scat,
+        "shop_cat_base_url": reverse("shops:store_list"),
         "map_points_json": json.dumps(map_points, ensure_ascii=False),
     })
 

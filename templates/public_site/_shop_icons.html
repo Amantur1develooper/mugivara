@@ -1,0 +1,187 @@
+{% comment %}
+Значки категорий магазинов. Один спрайт на страницу, каждая иконка —
+<symbol>. Цвет приходит снаружи переменными --fc (основной тон) и
+--fc2 (светлый): у <use> переменные CSS наследуются внутрь, поэтому
+один спрайт обслуживает все категории.
+
+Значки нарисованы здесь, а не взяты эмодзи: эмодзи на Android, iOS и в
+Windows выглядят по-разному и в цветном кружке читаются как наклейки.
+Сетка 48×48, силуэт укладывается в 36×36 по центру — тогда значки
+одного веса и в полосе стоят ровно.
+{% endcomment %}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+
+    {# Цветы — букет в обёртке #}
+    <symbol id="sc-flower" viewBox="0 0 48 48">
+      <path d="M24 26 14 40M24 26l10 14" stroke="var(--fc)" stroke-width="2.6"
+            stroke-linecap="round" fill="none"/>
+      <path d="M11 29h26l-4.5 12.2a2.4 2.4 0 0 1-2.2 1.5H17.7a2.4 2.4 0 0 1-2.2-1.5z"
+            fill="var(--fc)"/>
+      <circle cx="16" cy="14" r="5.4" fill="var(--fc2)"/>
+      <circle cx="32" cy="14" r="5.4" fill="var(--fc2)"/>
+      <circle cx="24" cy="8.5" r="5.4" fill="var(--fc2)"/>
+      <circle cx="24" cy="18.5" r="5.4" fill="var(--fc2)"/>
+      <circle cx="24" cy="14" r="3.1" fill="var(--fc)"/>
+    </symbol>
+
+    {# Сладости — торт со свечой #}
+    <symbol id="sc-cake" viewBox="0 0 48 48">
+      <rect x="23" y="5" width="2.4" height="6" rx="1.2" fill="var(--fc)"/>
+      <circle cx="24" cy="4" r="2.2" fill="var(--fc2)"/>
+      <path d="M9 24a15 7 0 0 1 30 0v3H9z" fill="var(--fc2)"/>
+      <path d="M9 26h30v5.4c-2.6 0-2.6 2.6-5.2 2.6s-2.6-2.6-5.2-2.6-2.6 2.6-5.2 2.6-2.6-2.6-5.2-2.6S16.6 34 14 34s-2.6-2.6-5-2.6z"
+            fill="var(--fc)"/>
+      <path d="M9 32h30v6.6a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3z" fill="var(--fc2)"/>
+      <rect x="6" y="40.5" width="36" height="3.4" rx="1.7" fill="var(--fc)"/>
+    </symbol>
+
+    {# Продукты — корзина #}
+    <symbol id="sc-basket" viewBox="0 0 48 48">
+      <path d="M17 19 22 7M31 19 26 7" stroke="var(--fc)" stroke-width="2.8"
+            stroke-linecap="round" fill="none"/>
+      <rect x="5" y="18" width="38" height="5.6" rx="2.8" fill="var(--fc)"/>
+      <path d="M9 24.5h30l-2.8 14.4a3.2 3.2 0 0 1-3.1 2.6H14.9a3.2 3.2 0 0 1-3.1-2.6z"
+            fill="var(--fc2)"/>
+      <path d="M19 29v8M29 29v8" stroke="var(--fc)" stroke-width="2.4"
+            stroke-linecap="round" fill="none" opacity=".75"/>
+    </symbol>
+
+    {# Мясо — окорок на кости #}
+    <symbol id="sc-meat" viewBox="0 0 48 48">
+      <path d="M33.5 9.5c5.5 5.5 5 14.8-1.3 21.1S16.6 39.1 11 33.6 9.6 19.2 15.9 12.9 28 4 33.5 9.5Z"
+            fill="var(--fc2)"/>
+      <path d="M28.8 14.2c3 3 2.7 8.1-.7 11.5s-8.5 3.7-11.5.7" stroke="var(--fc)"
+            stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <rect x="31.5" y="31" width="11.5" height="4.6" rx="2.3" fill="var(--fc)"
+            transform="rotate(-45 37.2 33.3)"/>
+      <circle cx="40.5" cy="28.5" r="3.6" fill="var(--fc)"/>
+      <circle cx="36" cy="39" r="3.6" fill="var(--fc)"/>
+    </symbol>
+
+    {# Эко — лист #}
+    <symbol id="sc-leaf" viewBox="0 0 48 48">
+      <path d="M38 8C20 8 10 16 10 28c0 4 1.3 7.4 3.4 9.9C18 30 25 24.4 34 21.6
+               26.5 26 20 32 16.6 41.2c3 1.8 6.6 2.4 10.2 1.6C37.6 40.4 42 28 38 8Z"
+            fill="var(--fc2)"/>
+      <path d="M10 42C14 28 23 20 36 16" stroke="var(--fc)" stroke-width="2.8"
+            stroke-linecap="round" fill="none"/>
+    </symbol>
+
+    {# Красота — флакон с помпой #}
+    <symbol id="sc-cosmetics" viewBox="0 0 48 48">
+      <rect x="25" y="5" width="12" height="3.6" rx="1.8" fill="var(--fc)"/>
+      <path d="M29 8.6h4v4h5a2 2 0 0 1 2 2v2h-13z" fill="var(--fc)"/>
+      <rect x="27" y="16.6" width="14" height="26.4" rx="4" fill="var(--fc2)"/>
+      <rect x="30.5" y="22" width="7" height="7" rx="1.6" fill="var(--fc)" opacity=".7"/>
+      <path d="M13 6c3.4 5.6 5.4 9.6 5.4 12.6A5.4 5.4 0 0 1 7.6 18.6C7.6 15.6 9.6 11.6 13 6Z"
+            fill="var(--fc)"/>
+      <rect x="8" y="24" width="10" height="19" rx="4" fill="var(--fc2)"/>
+    </symbol>
+
+    {# Здоровье — сердце с плюсом #}
+    <symbol id="sc-health" viewBox="0 0 48 48">
+      <path d="M24 42S6 30.6 6 19.4A9.4 9.4 0 0 1 24 15a9.4 9.4 0 0 1 18 4.4C42 30.6 24 42 24 42Z"
+            fill="var(--fc2)"/>
+      <path d="M24 18v11M18.5 23.5h11" stroke="var(--fc)" stroke-width="3.4"
+            stroke-linecap="round" fill="none"/>
+    </symbol>
+
+    {# Бытовая химия — распылитель #}
+    <symbol id="sc-spray" viewBox="0 0 48 48">
+      <path d="M14 13h11v6H14a3 3 0 0 1-3-3 3 3 0 0 1 3-3Z" fill="var(--fc)"/>
+      <rect x="17" y="6" width="8" height="8" rx="2" fill="var(--fc)"/>
+      <rect x="15" y="18" width="16" height="25" rx="4.5" fill="var(--fc2)"/>
+      <rect x="18.5" y="23" width="9" height="8" rx="1.6" fill="var(--fc)" opacity=".68"/>
+      <circle cx="37" cy="10" r="2.1" fill="var(--fc)"/>
+      <circle cx="41.5" cy="16" r="1.7" fill="var(--fc)"/>
+      <circle cx="35.5" cy="18.5" r="1.5" fill="var(--fc)"/>
+    </symbol>
+
+    {# Дом и интерьер — настольная лампа #}
+    <symbol id="sc-lamp" viewBox="0 0 48 48">
+      <path d="M16 20 24 5l8 15z" fill="var(--fc2)"/>
+      <rect x="12" y="19" width="24" height="4.4" rx="2.2" fill="var(--fc)"/>
+      <path d="M24 23.4v14" stroke="var(--fc)" stroke-width="3" stroke-linecap="round" fill="none"/>
+      <path d="M13 43a11 6 0 0 1 22 0z" fill="var(--fc2)"/>
+      <rect x="11" y="40.6" width="26" height="3.4" rx="1.7" fill="var(--fc)"/>
+    </symbol>
+
+    {# Одежда — футболка на плечиках #}
+    <symbol id="sc-hanger" viewBox="0 0 48 48">
+      <path d="M18 12h12l11 6.5-4 6.5-4-2.2V40a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 15 40V22.8l-4 2.2-4-6.5z"
+            fill="var(--fc2)"/>
+      <path d="M18 12a6 6 0 0 0 12 0" stroke="var(--fc)" stroke-width="2.8"
+            fill="none" stroke-linecap="round"/>
+      <rect x="15" y="31" width="18" height="3.2" rx="1.6" fill="var(--fc)" opacity=".65"/>
+    </symbol>
+
+    {# Детские товары — мишка #}
+    <symbol id="sc-teddy" viewBox="0 0 48 48">
+      <circle cx="12.5" cy="13" r="6" fill="var(--fc)"/>
+      <circle cx="35.5" cy="13" r="6" fill="var(--fc)"/>
+      <circle cx="24" cy="25" r="15" fill="var(--fc2)"/>
+      <ellipse cx="24" cy="30.5" rx="7" ry="5.4" fill="var(--fc)" opacity=".55"/>
+      <circle cx="18.5" cy="21.5" r="2.3" fill="var(--fc)"/>
+      <circle cx="29.5" cy="21.5" r="2.3" fill="var(--fc)"/>
+      <circle cx="24" cy="28" r="2.1" fill="var(--fc)"/>
+    </symbol>
+
+    {# Подарки — коробка с лентой #}
+    <symbol id="sc-gift" viewBox="0 0 48 48">
+      <path d="M24 14c-2.5-5-5-7-8-7a4.5 4.5 0 0 0 0 9zM24 14c2.5-5 5-7 8-7a4.5 4.5 0 0 1 0 9z"
+            fill="var(--fc)"/>
+      <rect x="6" y="15" width="36" height="9" rx="2.6" fill="var(--fc)"/>
+      <path d="M9 24.5h30V40a3 3 0 0 1-3 3H12a3 3 0 0 1-3-3z" fill="var(--fc2)"/>
+      <rect x="21" y="15" width="6" height="28" fill="var(--fc)"/>
+    </symbol>
+
+    {# Зоотовары — лапка #}
+    <symbol id="sc-paw" viewBox="0 0 48 48">
+      <ellipse cx="13" cy="17" rx="4.6" ry="6" fill="var(--fc)" transform="rotate(-18 13 17)"/>
+      <ellipse cx="21" cy="11.5" rx="4.6" ry="6.2" fill="var(--fc)"/>
+      <ellipse cx="30.5" cy="12.5" rx="4.6" ry="6.2" fill="var(--fc)" transform="rotate(12 30.5 12.5)"/>
+      <ellipse cx="38" cy="19" rx="4.4" ry="5.8" fill="var(--fc)" transform="rotate(26 38 19)"/>
+      <path d="M24 24c6.4 0 11.6 4.4 11.6 9.8S30.4 43 24 43s-11.6-3.8-11.6-9.2S17.6 24 24 24Z"
+            fill="var(--fc2)"/>
+    </symbol>
+
+    {# Техника — вилка в розетку #}
+    <symbol id="sc-plug" viewBox="0 0 48 48">
+      <rect x="15.5" y="5" width="3.6" height="11" rx="1.8" fill="var(--fc)"/>
+      <rect x="28.9" y="5" width="3.6" height="11" rx="1.8" fill="var(--fc)"/>
+      <rect x="10" y="15" width="28" height="6" rx="3" fill="var(--fc)"/>
+      <path d="M13 21h22v4.5A11 11 0 0 1 24 36.5 11 11 0 0 1 13 25.5z" fill="var(--fc2)"/>
+      <path d="M24 36.5V43" stroke="var(--fc)" stroke-width="3.2"
+            stroke-linecap="round" fill="none"/>
+    </symbol>
+
+    {# Канцелярия — карандаш #}
+    <symbol id="sc-pencil" viewBox="0 0 48 48">
+      <path d="M31.5 5.5 42 16l-21 21-10.5-10.5z" fill="var(--fc2)"/>
+      <path d="m31.5 5.5 3.4-3.4a2.4 2.4 0 0 1 3.4 0l7.1 7.1a2.4 2.4 0 0 1 0 3.4L42 16z"
+            fill="var(--fc)" transform="translate(-2 2)"/>
+      <path d="m10.5 26.5 10.5 10.5L7 43z" fill="var(--fc)"/>
+      <path d="M26 10 37 21" stroke="var(--fc)" stroke-width="2.4"
+            stroke-linecap="round" fill="none" opacity=".6"/>
+    </symbol>
+
+    {# Спорт — гантель #}
+    <symbol id="sc-dumbbell" viewBox="0 0 48 48">
+      <rect x="14" y="21" width="20" height="6" rx="3" fill="var(--fc2)"/>
+      <rect x="7.5" y="15" width="7" height="18" rx="3.2" fill="var(--fc)"/>
+      <rect x="33.5" y="15" width="7" height="18" rx="3.2" fill="var(--fc)"/>
+      <rect x="2.5" y="19.5" width="5" height="9" rx="2.5" fill="var(--fc2)"/>
+      <rect x="40.5" y="19.5" width="5" height="9" rx="2.5" fill="var(--fc2)"/>
+    </symbol>
+
+    {# Топливо — пламя #}
+    <symbol id="sc-flame" viewBox="0 0 48 48">
+      <path d="M26 4c1.5 7-3 9.5-6.5 13.5C15.4 22 13 26 13 30.5A11 11 0 0 0 24 43a11 11 0 0 0 11-12.5c0-5-2.5-8.5-5-12 .5 3.5-1 6-3 7.5 1.5-7-1-16-1-22Z"
+            fill="var(--fc2)"/>
+      <path d="M24 43a6.5 6.5 0 0 0 6.5-7c0-3.2-2.2-5.4-3.8-7.6.2 2.4-.8 3.8-2.1 4.8.6-3.6-1.6-6.6-3.3-8.4.5 4-1.4 5.6-2.7 7.3a7.6 7.6 0 0 0-1.6 4.4A6.5 6.5 0 0 0 24 43Z"
+            fill="var(--fc)"/>
+    </symbol>
+
+  </defs>
+</svg>

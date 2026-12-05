@@ -7,7 +7,7 @@ from django import forms
 from django.db import transaction
 from django.contrib import messages
 
-from .models import (Store, StoreBranch, StoreCategory, StoreProduct, StoreStock,
+from .models import (ShopCategory, Store, StoreBranch, StoreCategory, StoreProduct, StoreStock,
                      StoreMembership, Warehouse, WarehouseStock,
                      StoreConstructor, StoreConstructorGroup, StoreConstructorIngredient)
 
@@ -30,7 +30,9 @@ class StoreAdmin(admin.ModelAdmin):
     ordering = ("-rating", "name_ru")
     search_fields = ("name_ru", "name_ky", "name_en", "slug")
     prepopulated_fields = {"slug": ("name_ru",)}
-    fields = ("place_category", "name_ru", "name_ky", "name_en", "slug", "logo", "about_ru",
+    filter_horizontal = ("shop_categories",)
+    fields = ("place_category", "shop_categories", "shop_categories_auto",
+              "name_ru", "name_ky", "name_en", "slug", "logo", "about_ru",
               "youtube_url", "instagram_url", "instagram_url_2", "order_phone",
               "rating", "is_active")
 
@@ -41,6 +43,35 @@ class StoreAdmin(admin.ModelAdmin):
         full = int(obj.rating)
         half = (obj.rating - full) >= Decimal("0.5")
         return "★" * full + ("⯨" if half else "") + f"  {obj.rating:.1f}"
+
+
+@admin.register(ShopCategory)
+class ShopCategoryAdmin(admin.ModelAdmin):
+    """Справочник категорий магазинов — витрина платформы.
+
+    Порядок и активность правятся прямо в списке: это и есть вся
+    работа со справочником, открывать каждую категорию незачем.
+    """
+    list_display = ("swatch", "name_ru", "slug", "icon_key", "shops_count",
+                    "sort_order", "is_active")
+    list_display_links = ("name_ru",)
+    list_editable = ("sort_order", "is_active")
+    list_filter = ("is_active",)
+    ordering = ("sort_order", "id")
+    search_fields = ("name_ru", "name_ky", "name_en", "slug")
+    prepopulated_fields = {"slug": ("name_ru",)}
+
+    @admin.display(description="Цвет")
+    def swatch(self, obj):
+        from django.utils.html import format_html
+        return format_html(
+            '<span style="display:inline-block;width:18px;height:18px;'
+            'border-radius:5px;background:{};border:1px solid rgba(0,0,0,.15)"></span>',
+            obj.color)
+
+    @admin.display(description="Магазинов")
+    def shops_count(self, obj):
+        return obj.stores.filter(is_active=True).count()
 
 
 @admin.register(StoreBranch)

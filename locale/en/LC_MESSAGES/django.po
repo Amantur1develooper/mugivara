@@ -5540,3 +5540,27 @@ msgstr "Book with this barber"
 #: templates/barbershop/venue.html
 msgid "+ ещё %(n)s"
 msgstr "+ %(n)s more"
+
+msgid "Куда сходить"
+msgstr "Places to go"
+
+msgid "Деловые услуги"
+msgstr "Business services"
+
+msgid "Вход в кабинет"
+msgstr "Sign in"
+
+msgid "Звоните или пишите — подключим заведение за день"
+msgstr "Call or message us — we set a venue up in a day"
+
+msgid "Категории магазинов"
+msgstr "Shop categories"
+
+msgid "В этой категории пока нет магазинов."
+msgstr "No shops in this category yet."
+
+msgid "Смотреть все →"
+msgstr "See all →"
+
+msgid "Смотреть все магазины →"
+msgstr "See all shops →"

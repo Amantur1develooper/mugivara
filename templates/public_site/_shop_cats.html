@@ -1,0 +1,38 @@
+{% load i18n i18n_attrs %}
+{% comment %}
+Полоса категорий магазинов. Стили общие с категориями кухни
+(_food_cat_styles.html, классы .fcat*) — полосы устроены одинаково,
+и держать две копии одного CSS смысла нет. Отличается только спрайт
+значков: #sc-* вместо #fc-*.
+
+Ожидает shop_cats, shop_cat_slug и shop_cat_base_url — адрес, к
+которому дописывается ?scat=.
+{% endcomment %}
+{% if shop_cats %}
+<div class="fcat-strip" role="navigation" aria-label="{% trans 'Категории магазинов' %}">
+  <a class="fcat{% if not shop_cat_slug %} on{% endif %}" href="{{ shop_cat_base_url }}">
+    <span class="fcat-ico fcat-ico-all">
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="15" cy="15" r="8"/><circle cx="33" cy="15" r="8"/>
+        <circle cx="15" cy="33" r="8"/><circle cx="33" cy="33" r="8"/>
+      </svg>
+    </span>
+    <span class="fcat-lbl">{% trans "Все" %}</span>
+  </a>
+  {% for sc in shop_cats %}
+  <a class="fcat{% if shop_cat_slug == sc.slug %} on{% endif %}"
+     style="--fc:{{ sc.color }};--fc2:{{ sc.color_light }}"
+     href="{{ shop_cat_base_url }}?scat={{ sc.slug }}">
+    <span class="fcat-ico">
+      {% if sc.image %}
+        <img src="{{ sc.image.url }}" alt="" loading="lazy" width="44" height="44">
+      {% else %}
+        <svg viewBox="0 0 48 48" aria-hidden="true"><use href="#sc-{{ sc.icon_key }}"></use></svg>
+      {% endif %}
+    </span>
+    <span class="fcat-lbl">{% t sc "name" %}</span>
+    <span class="fcat-num">{{ sc.card_count }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}

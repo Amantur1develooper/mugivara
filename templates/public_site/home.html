@@ -699,9 +699,13 @@
       <a href="{% url 'shops:store_list' %}" class="sec-all">{% trans "Все магазины →" %}</a>
     </div>
 
-    <div class="cards-grid-2">
+    {% include "public_site/_shop_icons.html" %}
+    {% include "public_site/_shop_cats.html" %}
+
+    <div class="cards-grid-2" id="storeGrid">
       {% for card in store_cards %}
-      <a href="{% url 'shops:store_detail' card.obj.slug %}" class="biz-card">
+      <a href="{% url 'shops:store_detail' card.obj.slug %}" class="biz-card"
+         data-scats="{{ card.cat_slugs }}">
         <div class="biz-img">
           {% if card.obj.logo %}
             <img src="{{ card.obj.logo.url }}" alt="{% t card.obj 'name' %}" loading="lazy">
@@ -717,9 +721,53 @@
       </a>
       {% endfor %}
     </div>
+
+    <div id="storeEmpty" class="food-empty" hidden>
+      {% trans "В этой категории пока нет магазинов." %}
+      <a href="{% url 'shops:store_list' %}">{% trans "Смотреть все →" %}</a>
+    </div>
   </div>
 </section>
 <div class="sec-divider"></div>
+{% endif %}
+
+{% if shop_cats %}
+<script>
+/* Категории магазинов. Ссылки настоящие (ведут в каталог с ?scat=),
+   но если скрипт жив — фильтруем прямо на главной. */
+(function () {
+  const strip = document.querySelector('#stores .fcat-strip');
+  const grid  = document.getElementById('storeGrid');
+  const empty = document.getElementById('storeEmpty');
+  if (!strip || !grid) return;
+
+  const cards = Array.from(grid.querySelectorAll('.biz-card'));
+  const chips = Array.from(strip.querySelectorAll('.fcat'));
+
+  function apply(slug) {
+    let shown = 0;
+    cards.forEach(card => {
+      const cats = (card.dataset.scats || '').split(' ').filter(Boolean);
+      const ok = !slug || cats.includes(slug);
+      card.hidden = !ok;
+      if (ok) shown++;
+    });
+    if (empty) empty.hidden = shown !== 0;
+  }
+
+  chips.forEach((chip, i) => {
+    chip.addEventListener('click', e => {
+      e.preventDefault();
+      chips.forEach(c => c.classList.remove('on'));
+      chip.classList.add('on');
+      /* Первая пилюля — «Все», у неё своего slug нет. */
+      const href = chip.getAttribute('href') || '';
+      const m = href.match(/[?&]scat=([^&]+)/);
+      apply(i === 0 || !m ? '' : decodeURIComponent(m[1]));
+    });
+  });
+})();
+</script>
 {% endif %}
 
 <!-- ═══════════════════ УСЛУГИ ═══════════════════ -->

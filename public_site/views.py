@@ -119,7 +119,7 @@ def tr(obj, base: str, lang: str):
 #
 # ─────────────────────────────────────────────────────────────────────────────
 
-from shops.models import Store, StoreBranch
+from shops.models import ShopCategory, Store, StoreBranch
 from core.models import Restaurant, Branch
 
 
@@ -136,7 +136,7 @@ from core.models import Restaurant, Branch
 #
 # ─────────────────────────────────────────────────────────────────────────────
 
-from shops.models import Store, StoreBranch
+from shops.models import ShopCategory, Store, StoreBranch
 from core.models import Restaurant, Branch, Banner
 
 
@@ -270,14 +270,26 @@ def home(request):
         .filter(is_active=True, branches__is_active=True)
         .distinct()
         .only("id", "name_ru", "slug", "logo", "rating")
-        .prefetch_related("branches")
+        .prefetch_related("branches", "shop_categories")
         .order_by("-rating", "name_ru")[:8]
     )
     store_cards = []
     for s in top_stores:
         branches = [b for b in s.branches.all() if b.is_active]
         has_delivery = any(b.delivery_enabled for b in branches)
-        store_cards.append({"obj": s, "has_delivery": has_delivery})
+        store_cards.append({
+            "obj": s,
+            "has_delivery": has_delivery,
+            # Строкой, а не списком: шаблону нужно только подставить её
+            # в data-атрибут, а фильтр на странице разбирает по пробелу.
+            "cat_slugs": " ".join(c.slug for c in s.shop_categories.all()),
+        })
+
+    shop_counts = Counter(sl for c in store_cards for sl in c["cat_slugs"].split())
+    shop_cats = [c for c in ShopCategory.objects.filter(is_active=True)
+                 if shop_counts.get(c.slug)]
+    for c in shop_cats:
+        c.card_count = shop_counts[c.slug]
 
     # ── РЫНКИ ────────────────────────────────────────────────────────────────
     market_cards = list(
@@ -440,6 +452,8 @@ def home(request):
         "restaurant_cards": restaurant_cards,
         "food_cats":        food_cats,
         "store_cards":      store_cards,
+        "shop_cats":        shop_cats,
+        "shop_cat_base_url": reverse("shops:store_list"),
         "market_cards":     market_cards,
         "ad_banners":       ad_banners,
         "hotel_cards":      hotel_cards,

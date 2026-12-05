@@ -264,64 +264,140 @@
       to   { opacity:1; transform:translateX(0); }
     }
 
-    /* ── FOOTER ── */
+    /* ── FOOTER ──────────────────────────────────────────────────────────
+       Тёмная плита. Страница заканчивается оранжевым CTA, и белый
+       футер после него просто растворялся — не было ощущения, что
+       страница закончилась. Тёмный низ ставит точку и заодно
+       рифмуется с карточкой карты на главной.
+       Все цвета здесь свои: футер тёмный всегда, независимо от
+       остальной светлой темы, поэтому общие переменные не подходят. */
     .wb-footer {
-      border-top: 1px solid var(--border);
-      background: var(--card);
-      padding: 48px 48px 0;
+      --ft-ink:   #fff;
+      --ft-ink2:  rgba(255,255,255,.60);
+      --ft-ink3:  rgba(255,255,255,.34);
+      --ft-hair:  rgba(255,255,255,.09);
+      position: relative;
+      overflow: hidden;
+      border-top: 0;
+      background: linear-gradient(170deg, #0C1017 0%, #121A27 55%, #0E141E 100%);
+      color: var(--ft-ink2);
+      padding: 56px 48px 0;
     }
+    /* Волосяная линия сверху: тёмный блок не должен начинаться обрывом */
+    .wb-footer::before {
+      content: '';
+      position: absolute; top: 0; left: 0; right: 0; height: 1px;
+      background: linear-gradient(90deg,
+                  transparent, rgba(255,77,28,.55) 30%,
+                  rgba(255,138,0,.55) 70%, transparent);
+    }
+    /* Тёплое свечение в углу — тот же приём, что на карточке карты */
+    .wb-footer::after {
+      content: '';
+      position: absolute; top: -160px; left: -80px;
+      width: 460px; height: 340px; border-radius: 50%;
+      background: radial-gradient(ellipse at center,
+                  rgba(255,77,28,.16), transparent 70%);
+      pointer-events: none;
+    }
+
     .wb-footer-top {
+      position: relative; z-index: 1;
       max-width: 1280px; margin: 0 auto;
-      display: grid; grid-template-columns: 1.6fr repeat(3, 1fr);
-      gap: 32px; padding-bottom: 40px;
+      display: grid; grid-template-columns: 1.5fr repeat(3, 1fr);
+      gap: 40px 32px; padding-bottom: 44px;
     }
+
+    /* ── Левая колонка: марка и связь ── */
+    .wb-footer .wb-logo { color: var(--ft-ink); }
     .wb-footer-tagline {
-      font-size: 13px; color: var(--muted); line-height: 1.7;
-      margin: 12px 0 18px; max-width: 300px;
+      font-size: 13px; color: var(--ft-ink2); line-height: 1.7;
+      margin: 14px 0 20px; max-width: 290px;
     }
-    .wb-footer-social {
-      display: flex; gap: 8px;
+
+    .wb-footer-call {
+      display: inline-flex; align-items: center; gap: 9px;
+      padding: 11px 18px 11px 14px; border-radius: 100px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #fff; text-decoration: none;
+      font-family: 'Unbounded', sans-serif;
+      font-size: 15px; font-weight: 800; letter-spacing: .2px;
+      box-shadow: 0 10px 26px rgba(255,77,28,.26);
+      transition: transform .18s var(--wb-ease, ease), box-shadow .18s;
     }
+    .wb-footer-call:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(255,77,28,.34); }
+    .wb-footer-call svg { width: 17px; height: 17px; flex-shrink: 0; }
+    .wb-footer-call-note {
+      display: block; font-size: 11.5px; color: var(--ft-ink3);
+      margin-top: 10px; letter-spacing: .2px;
+    }
+
+    .wb-footer-social { display: flex; gap: 8px; margin-top: 18px; }
     .wb-footer-social a {
-      width: 36px; height: 36px; border-radius: 50%;
-      border: 1px solid var(--border); background: var(--bg);
+      width: 38px; height: 38px; border-radius: 50%;
+      border: 1px solid var(--ft-hair); background: rgba(255,255,255,.05);
       display: flex; align-items: center; justify-content: center;
-      color: var(--muted); transition: all .2s;
+      color: var(--ft-ink2); transition: all .2s;
     }
     .wb-footer-social a:hover {
       background: linear-gradient(135deg, var(--accent), var(--accent2));
       border-color: transparent; color: #fff; transform: translateY(-2px);
     }
     .wb-footer-social svg { width: 16px; height: 16px; }
-    .wb-footer-col-title {
-      font-family: 'Unbounded', sans-serif; font-size: 12px; font-weight: 700;
-      letter-spacing: .5px; color: var(--text); margin-bottom: 14px;
-    }
-    .wb-footer-col { display: flex; flex-direction: column; gap: 10px; }
-    .wb-footer-col a {
-      font-size: 13px; color: var(--muted); text-decoration: none; transition: color 0.2s;
-      width: fit-content;
-    }
-    .wb-footer-col a:hover { color: var(--accent); }
-    .wb-footer-bottom {
-      max-width: 1280px; margin: 0 auto;
-      border-top: 1px solid var(--border);
-      padding: 20px 0;
-      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
-    }
-    .wb-footer-bottom p { font-size: 12px; color: var(--muted); }
-    .wb-footer-bottom-links { display: flex; gap: 20px; }
-    .wb-footer-bottom-links a { font-size: 12px; color: var(--muted); text-decoration: none; }
-    .wb-footer-bottom-links a:hover { color: var(--text); }
 
-    @media (max-width: 820px) {
-      .wb-footer { padding: 36px 24px 0; }
-      .wb-footer-top { grid-template-columns: 1fr 1fr; gap: 28px 16px; }
-      .wb-footer-tagline { max-width: none; }
+    /* ── Колонки ссылок ── */
+    .wb-footer-col-title {
+      font-family: 'Unbounded', sans-serif;
+      font-size: 10.5px; font-weight: 700;
+      letter-spacing: 1.1px; text-transform: uppercase;
+      color: var(--ft-ink3); margin-bottom: 16px;
     }
-    @media (max-width: 520px) {
-      .wb-footer-top { grid-template-columns: 1fr; text-align: left; }
-      .wb-footer-bottom { flex-direction: column; text-align: center; }
+    .wb-footer-col { display: flex; flex-direction: column; gap: 11px; }
+    .wb-footer-col a {
+      font-size: 13.5px; color: var(--ft-ink2); text-decoration: none;
+      width: fit-content;
+      transition: color .18s, transform .18s;
+    }
+    .wb-footer-col a:hover { color: var(--ft-ink); transform: translateX(3px); }
+
+    /* ── Нижняя строка ── */
+    .wb-footer-bottom {
+      position: relative; z-index: 1;
+      max-width: 1280px; margin: 0 auto;
+      border-top: 1px solid var(--ft-hair);
+      padding: 20px 0 24px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px 24px; flex-wrap: wrap;
+    }
+    .wb-footer-bottom p {
+      font-size: 12px; color: var(--ft-ink3);
+      display: flex; align-items: center; gap: 7px;
+    }
+    .wb-footer-bottom p svg { width: 13px; height: 13px; flex-shrink: 0; opacity: .8; }
+    .wb-footer-bottom-links { display: flex; gap: 22px; flex-wrap: wrap; }
+    .wb-footer-bottom-links a {
+      font-size: 12px; color: var(--ft-ink3); text-decoration: none;
+      transition: color .18s;
+    }
+    .wb-footer-bottom-links a:hover { color: var(--ft-ink); }
+
+    @media (prefers-reduced-motion: reduce) {
+      .wb-footer-call, .wb-footer-col a, .wb-footer-social a { transition: none; }
+    }
+
+    @media (max-width: 980px) {
+      .wb-footer { padding: 44px 28px 0; }
+      .wb-footer-top { grid-template-columns: 1fr 1fr; gap: 34px 24px; }
+      .wb-footer-tagline { max-width: 420px; }
+    }
+    @media (max-width: 560px) {
+      .wb-footer { padding: 36px 18px 0; }
+      /* Марка во всю ширину, ссылки в две колонки: одной колонкой
+         восемнадцать пунктов превращаются в бесконечную ленту. */
+      .wb-footer-top { grid-template-columns: 1fr 1fr; gap: 28px 14px; }
+      .wb-footer-brand { grid-column: 1 / -1; }
+      .wb-footer-col a { font-size: 13px; }
+      .wb-footer-bottom { padding-bottom: 28px; }
     }
 
     /* ── CTA SECTION ── */
@@ -429,8 +505,13 @@
     .wb-cta .btn-primary{ background:#fff !important; color:var(--wb-brand) !important; box-shadow:0 10px 30px rgba(0,0,0,.16) !important; }
     .wb-cta .btn-ghost{ background:transparent !important; color:#fff !important; border-color:rgba(255,255,255,.45) !important; }
 
-    .wb-footer{ background:#fff !important; border-top:1px solid var(--wb-hair) !important; }
+    /* Футер — тёмный, фон задан в его собственных правилах выше.
+       Шрифт интерфейсный, но марка и заголовки колонок остаются на
+       Unbounded: это фирменная гарнитура, и в футере она держит блок. */
     .wb-footer, .wb-footer *{ font-family:var(--wb-sf) !important; }
+    .wb-footer .wb-logo,
+    .wb-footer .wb-footer-col-title,
+    .wb-footer .wb-footer-call{ font-family:'Unbounded',sans-serif !important; }
   </style>
 
   {% block head_extra %}{% endblock %}
@@ -552,41 +633,55 @@
   {# ── FOOTER ── #}
   {% block footer %}
   <footer class="wb-footer">
+    {% comment %}
+      Колонки пересобраны по смыслу. Раньше «Бизнес» был списком из
+      тринадцати ссылок, а «Услуги» — из двух: сетка валилась набок.
+      Теперь места для гостя, места для дела и сама компания — по
+      колонке на каждое, примерно поровну.
+    {% endcomment %}
     <div class="wb-footer-top">
-      <div>
-        <div class="wb-logo" style="font-size:19px;">Web<span>o</span>rdo</div>
+
+      <div class="wb-footer-brand">
+        <div class="wb-logo" style="font-size:21px;">Web<span>o</span>rdo</div>
         <p class="wb-footer-tagline">{% trans "Глобальная цифровая экосистема — рестораны, магазины и услуги в одном месте" %}</p>
+
+        {# Телефон — главное действие в футере: сюда приходят те, кто #}
+        {# дочитал до низа и хочет подключиться. #}
+        <a class="wb-footer-call" href="tel:+996558212040">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M6.5 3h3l1.5 4-2 1.5a12 12 0 0 0 6.5 6.5L17 13l4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 3 5.2 2 2 0 0 1 5 3h1.5Z"
+                  stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/>
+          </svg>
+          0558 212 040
+        </a>
+        <span class="wb-footer-call-note">{% trans "Звоните или пишите — подключим заведение за день" %}</span>
+
         <div class="wb-footer-social">
-          <a href="https://wa.me/996558212040" target="_blank" rel="noopener" aria-label="WhatsApp">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-1-.3-.1-.5-.1-.7.1s-.8 1-.9 1.2-.3.2-.6 0c-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5s0-.4 0-.5c0-.2-.7-1.7-1-2.3C9.3 8.1 9 8.1 8.8 8.1H8.3c-.2 0-.5.1-.8.4C7.2 8.8 6.3 9.6 6.3 11.3s1.2 3.5 1.4 3.7c.2.2 2.4 3.7 5.9 5.2 2.3 1 3.2 1.1 4.3.9.7-.1 2.2-.9 2.5-1.7.3-.8.3-1.5.2-1.7-.1-.1-.3-.2-.6-.3zM12 2C6.5 2 2 6.5 2 12c0 1.9.5 3.7 1.4 5.3L2 22l4.9-1.3C8.3 21.5 10.1 22 12 22c5.5 0 10-4.5 10-10S17.5 2 12 2z"/></svg>
-          </a>
-          <a href="https://www.instagram.com/webordo.kg" target="_blank" rel="noopener" aria-label="Instagram">
-            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c2.72 0 3.06.01 4.12.06 1.06.05 1.79.22 2.43.47.66.26 1.22.6 1.77 1.15.55.55.9 1.11 1.15 1.77.25.64.42 1.37.47 2.43.05 1.06.06 1.4.06 4.12s-.01 3.06-.06 4.12c-.05 1.06-.22 1.79-.47 2.43a4.9 4.9 0 0 1-1.15 1.77 4.9 4.9 0 0 1-1.77 1.15c-.64.25-1.37.42-2.43.47-1.06.05-1.4.06-4.12.06s-3.06-.01-4.12-.06c-1.06-.05-1.79-.22-2.43-.47a4.9 4.9 0 0 1-1.77-1.15 4.9 4.9 0 0 1-1.15-1.77c-.25-.64-.42-1.37-.47-2.43C2.01 15.06 2 14.72 2 12s.01-3.06.06-4.12c.05-1.06.22-1.79.47-2.43.26-.66.6-1.22 1.15-1.77A4.9 4.9 0 0 1 5.45 2.53c.64-.25 1.37-.42 2.43-.47C8.94 2.01 9.28 2 12 2zm0 1.8c-2.67 0-2.99.01-4.04.06-.97.04-1.5.2-1.85.34-.46.18-.79.4-1.14.75-.35.35-.57.68-.75 1.14-.14.35-.3.88-.34 1.85C3.83 9 3.8 9.34 3.8 12s.01 2.99.06 4.04c.04.97.2 1.5.34 1.85.18.46.4.79.75 1.14.35.35.68.57 1.14.75.35.14.88.3 1.85.34 1.05.05 1.37.06 4.04.06s2.99-.01 4.04-.06c.97-.04 1.5-.2 1.85-.34.46-.18.79-.4 1.14-.75.35-.35.57-.68.75-1.14.14-.35.3-.88.34-1.85.05-1.05.06-1.37.06-4.04s-.01-2.99-.06-4.04c-.04-.97-.2-1.5-.34-1.85a3.1 3.1 0 0 0-.75-1.14 3.1 3.1 0 0 0-1.14-.75c-.35-.14-.88-.3-1.85-.34C14.99 3.81 14.67 3.8 12 3.8zm0 3.05a5.15 5.15 0 1 1 0 10.3 5.15 5.15 0 0 1 0-10.3zm0 1.8a3.35 3.35 0 1 0 0 6.7 3.35 3.35 0 0 0 0-6.7zm5.35-1.98a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0z"/></svg>
-          </a>
+          <a href="https://wa.me/996558212040" target="_blank" rel="noopener" aria-label="WhatsApp"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M17.5 14.4c-.3-.1-1.7-.8-2-1-.3-.1-.5-.1-.7.1s-.8 1-.9 1.2-.3.2-.6 0c-.3-.1-1.3-.5-2.4-1.5-.9-.8-1.5-1.8-1.7-2.1-.2-.3 0-.4.1-.6l.4-.5c.1-.2.2-.3.3-.5s0-.4 0-.5c0-.2-.7-1.7-1-2.3C9.3 8.1 9 8.1 8.8 8.1H8.3c-.2 0-.5.1-.8.4C7.2 8.8 6.3 9.6 6.3 11.3s1.2 3.5 1.4 3.7c.2.2 2.4 3.7 5.9 5.2 2.3 1 3.2 1.1 4.3.9.7-.1 2.2-.9 2.5-1.7.3-.8.3-1.5.2-1.7-.1-.1-.3-.2-.6-.3zM12 2C6.5 2 2 6.5 2 12c0 1.9.5 3.7 1.4 5.3L2 22l4.9-1.3C8.3 21.5 10.1 22 12 22c5.5 0 10-4.5 10-10S17.5 2 12 2z"/></svg></a>
+          <a href="https://www.instagram.com/webordo.kg" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c2.72 0 3.06.01 4.12.06 1.06.05 1.79.22 2.43.47.66.26 1.22.6 1.77 1.15.55.55.9 1.11 1.15 1.77.25.64.42 1.37.47 2.43.05 1.06.06 1.4.06 4.12s-.01 3.06-.06 4.12c-.05 1.06-.22 1.79-.47 2.43a4.9 4.9 0 0 1-1.15 1.77 4.9 4.9 0 0 1-1.77 1.15c-.64.25-1.37.42-2.43.47-1.06.05-1.4.06-4.12.06s-3.06-.01-4.12-.06c-1.06-.05-1.79-.22-2.43-.47a4.9 4.9 0 0 1-1.77-1.15 4.9 4.9 0 0 1-1.15-1.77c-.25-.64-.42-1.37-.47-2.43C2.01 15.06 2 14.72 2 12s.01-3.06.06-4.12c.05-1.06.22-1.79.47-2.43.26-.66.6-1.22 1.15-1.77A4.9 4.9 0 0 1 5.45 2.53c.64-.25 1.37-.42 2.43-.47C8.94 2.01 9.28 2 12 2zm0 1.8c-2.67 0-2.99.01-4.04.06-.97.04-1.5.2-1.85.34-.46.18-.79.4-1.14.75-.35.35-.57.68-.75 1.14-.14.35-.3.88-.34 1.85C3.83 9 3.8 9.34 3.8 12s.01 2.99.06 4.04c.04.97.2 1.5.34 1.85.18.46.4.79.75 1.14.35.35.68.57 1.14.75.35.14.88.3 1.85.34 1.05.05 1.37.06 4.04.06s2.99-.01 4.04-.06c.97-.04 1.5-.2 1.85-.34.46-.18.79-.4 1.14-.75.35-.35.57-.68.75-1.14.14-.35.3-.88.34-1.85.05-1.05.06-1.37.06-4.04s-.01-2.99-.06-4.04c-.04-.97-.2-1.5-.34-1.85a3.1 3.1 0 0 0-.75-1.14 3.1 3.1 0 0 0-1.14-.75c-.35-.14-.88-.3-1.85-.34C14.99 3.81 14.67 3.8 12 3.8zm0 3.05a5.15 5.15 0 1 1 0 10.3 5.15 5.15 0 0 1 0-10.3zm0 1.8a3.35 3.35 0 1 0 0 6.7 3.35 3.35 0 0 0 0-6.7zm5.35-1.98a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0z"/></svg></a>
         </div>
       </div>
 
       <div class="wb-footer-col">
-        <div class="wb-footer-col-title">{% trans "Бизнес" %}</div>
+        <div class="wb-footer-col-title">{% trans "Куда сходить" %}</div>
         <a href="{% url 'public_site:restaurants_list' %}">{% trans "Рестораны" %}</a>
         <a href="{% url 'shops:store_list' %}">{% trans "Магазины" %}</a>
+        <a href="{% url 'hotels:hotel_list' %}">{% trans "Отели" %}</a>
         <a href="{% url 'barbershop:index' %}">{% trans "Барбершопы" %}</a>
         <a href="{% url 'karaoke:karaoke_list' %}">{% trans "Караоке" %}</a>
         <a href="{% url 'simracing:venues_list' %}">{% trans "Картинг" %}</a>
-        <a href="{% url 'hotels:hotel_list' %}">{% trans "Отели" %}</a>
-        <a href="{% url 'realestate:agency_list' %}">{% trans "Агентства недвижимости" %}</a>
-        <a href="{% url 'autosalon:dealership_list' %}">{% trans "Автосалоны" %}</a>
-        <a href="{% url 'metalwork:company_list' %}">{% trans "Металлургия" %}</a>
-        <a href="{% url 'legal:legal_list' %}">{% trans "Юридические услуги" %}</a>
-        <a href="{% url 'agency:agency_list' %}">{% trans "Диджитал-агентства" %}</a>
-        <a href="{% url 'eco:eco_list' %}">{% trans "Эко-бизнес" %}</a>
         <a href="{% url 'pharmacy:pharmacy_list' %}">{% trans "Аптеки" %}</a>
       </div>
 
       <div class="wb-footer-col">
-        <div class="wb-footer-col-title">{% trans "Услуги" %}</div>
+        <div class="wb-footer-col-title">{% trans "Деловые услуги" %}</div>
+        <a href="{% url 'realestate:agency_list' %}">{% trans "Агентства недвижимости" %}</a>
+        <a href="{% url 'autosalon:dealership_list' %}">{% trans "Автосалоны" %}</a>
+        <a href="{% url 'legal:legal_list' %}">{% trans "Юридические услуги" %}</a>
+        <a href="{% url 'agency:agency_list' %}">{% trans "Диджитал-агентства" %}</a>
+        <a href="{% url 'metalwork:company_list' %}">{% trans "Металлургия" %}</a>
+        <a href="{% url 'eco:eco_list' %}">{% trans "Эко-бизнес" %}</a>
         <a href="{% url 'public_site:home' %}#services">{% trans "Все услуги" %}</a>
-        <a href="{% url 'public_site:home' %}#svc-karaoke">{% trans "Развлечения" %}</a>
       </div>
 
       <div class="wb-footer-col">
@@ -595,13 +690,23 @@
         <a href="{% url 'public_site:founder' %}">{% trans "Основатель" %}</a>
         <a href="{% url 'public_site:kp_index' %}">{% trans "Предложения для бизнеса" %}</a>
         <a href="https://wa.me/996558212040" target="_blank" rel="noopener">{% trans "Подключить бизнес" %}</a>
+        <a href="{% url 'dashboard:login' %}">{% trans "Вход в кабинет" %}</a>
       </div>
+
     </div>
 
     <div class="wb-footer-bottom">
-      <p>© {% now "Y" %} Webordo — {% trans "Работаем по всему миру" %} 🌍</p>
+      <p>
+        {# Глобус нарисован: эмодзи на разных телефонах выглядит по-разному #}
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/>
+          <path d="M3 12h18M12 3c2.5 2.6 2.5 15.4 0 18M12 3c-2.5 2.6-2.5 15.4 0 18"/>
+        </svg>
+        © {% now "Y" %} Webordo — {% trans "Работаем по всему миру" %}
+      </p>
       <div class="wb-footer-bottom-links">
         <a href="{% url 'public_site:privacy' %}">{% trans "Политика конфиденциальности" %}</a>
+        <a href="{% url 'public_site:about' %}">{% trans "О платформе" %}</a>
       </div>
     </div>
   </footer>
