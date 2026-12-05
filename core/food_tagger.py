@@ -291,8 +291,14 @@ def schedule_retag(restaurant_id):
 def _delayed_retag(restaurant_id):
     import time
 
+    from django.conf import settings
+
     from core.models import Restaurant
-    time.sleep(_RETAG_DELAY)
+    # Пауза нужна, чтобы серия правок схлопнулась в один пересчёт.
+    # Под тестами задача выполняется сразу в том же потоке, и восемь
+    # секунд сна превратили бы прогон в бесконечный.
+    if not getattr(settings, "RUN_BACKGROUND_INLINE", False):
+        time.sleep(_RETAG_DELAY)
     with _scheduled_lock:
         _scheduled.discard(restaurant_id)
     r = (Restaurant.objects

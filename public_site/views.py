@@ -119,6 +119,7 @@ def tr(obj, base: str, lang: str):
 #
 # ─────────────────────────────────────────────────────────────────────────────
 
+from shops.cards import build_store_cards, featured_products
 from shops.models import ShopCategory, Store, StoreBranch
 from core.models import Restaurant, Branch
 
@@ -136,6 +137,7 @@ from core.models import Restaurant, Branch
 #
 # ─────────────────────────────────────────────────────────────────────────────
 
+from shops.cards import build_store_cards, featured_products
 from shops.models import ShopCategory, Store, StoreBranch
 from core.models import Restaurant, Branch, Banner
 
@@ -269,21 +271,13 @@ def home(request):
         Store.objects
         .filter(is_active=True, branches__is_active=True)
         .distinct()
-        .only("id", "name_ru", "slug", "logo", "rating")
         .prefetch_related("branches", "shop_categories")
-        .order_by("-rating", "name_ru")[:8]
+        .order_by("-rating", "name_ru")[:10]
     )
-    store_cards = []
-    for s in top_stores:
-        branches = [b for b in s.branches.all() if b.is_active]
-        has_delivery = any(b.delivery_enabled for b in branches)
-        store_cards.append({
-            "obj": s,
-            "has_delivery": has_delivery,
-            # Строкой, а не списком: шаблону нужно только подставить её
-            # в data-атрибут, а фильтр на странице разбирает по пробелу.
-            "cat_slugs": " ".join(c.slug for c in s.shop_categories.all()),
-        })
+    # Товар-визитка нужен и здесь: без него у карточки вместо товара
+    # стоит размытый логотип, а магазин выбирают глазами по товару.
+    store_cards = build_store_cards(
+        top_stores, featured=featured_products([s.id for s in top_stores]))
 
     shop_counts = Counter(sl for c in store_cards for sl in c["cat_slugs"].split())
     shop_cats = [c for c in ShopCategory.objects.filter(is_active=True)

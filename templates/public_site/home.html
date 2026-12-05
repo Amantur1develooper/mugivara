@@ -702,23 +702,11 @@
     {% include "public_site/_shop_icons.html" %}
     {% include "public_site/_shop_cats.html" %}
 
-    <div class="cards-grid-2" id="storeGrid">
+    {% comment %}Карточки те же, что у заведений: сверху товар, поверх
+    него маленький логотип, ниже всё остальное.{% endcomment %}
+    <div class="rl-grid" id="storeGrid">
       {% for card in store_cards %}
-      <a href="{% url 'shops:store_detail' card.obj.slug %}" class="biz-card"
-         data-scats="{{ card.cat_slugs }}">
-        <div class="biz-img">
-          {% if card.obj.logo %}
-            <img src="{{ card.obj.logo.url }}" alt="{% t card.obj 'name' %}" loading="lazy">
-          {% else %}
-            <div class="biz-img-ph">🛍️</div>
-          {% endif %}
-          <div class="biz-overlay"></div>
-          {% if card.obj.rating and card.obj.rating > 0 %}
-            <div class="biz-rating">⭐ {{ card.obj.rating|floatformat:"-1" }}</div>
-          {% endif %}
-          <div class="biz-name-over">{% t card.obj 'name' %}</div>
-        </div>
-      </a>
+        {% include "public_site/_shop_card.html" with c=card %}
       {% endfor %}
     </div>
 
@@ -741,7 +729,7 @@
   const empty = document.getElementById('storeEmpty');
   if (!strip || !grid) return;
 
-  const cards = Array.from(grid.querySelectorAll('.biz-card'));
+  const cards = Array.from(grid.querySelectorAll('.rc'));
   const chips = Array.from(strip.querySelectorAll('.fcat'));
 
   function apply(slug) {

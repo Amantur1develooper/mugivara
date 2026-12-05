@@ -1,0 +1,88 @@
+{% load i18n i18n_attrs l10n %}
+{% comment %}
+Одна карточка магазина. Ожидает c — словарь из shops/cards.py.
+
+Классы те же, что у карточки заведения (.rc*): устроены карточки
+одинаково, и две копии одного CSS разъехались бы на первой же правке.
+Стили приходят из public_site/_food_card_styles.html.
+{% endcomment %}
+    <a class="rc" data-scats="{{ c.cat_slugs }}"
+       href="{% url 'shops:store_detail' c.obj.slug %}">
+
+      {% comment %}Шапка: сначала сам товар — его и выбирают глазами.
+      Нет фото товара — размытый логотип, чтобы не зияла дыра.{% endcomment %}
+      <div class="rc-banner{% if c.product.photo or c.obj.logo %} has-img{% endif %}">
+        {% if c.product.photo %}
+          {% comment %}alt пустой намеренно: название товара написано
+          ниже, а при пропавшем файле подпись выглядела бы поломкой.{% endcomment %}
+          <img src="{{ c.product.photo.url }}" alt="" loading="lazy"
+               width="300" height="110">
+        {% elif c.obj.logo %}
+          <span class="rc-banner-blur" style="background-image:url('{{ c.obj.logo.url }}')"></span>
+        {% endif %}
+
+        {% if c.branches_count %}
+        <span class="rc-status {% if c.is_open %}open{% else %}closed{% endif %}">
+          <span class="rc-status-dot"></span>
+          {% if c.is_open %}{% trans "Открыто" %}{% else %}{% trans "Закрыто" %}{% endif %}
+        </span>
+        {% endif %}
+        {% if c.rating_ok %}
+        <span class="rc-rating">★ {{ c.obj.rating|floatformat:"-1" }}</span>
+        {% endif %}
+      </div>
+
+      {# ── ЗНАЧОК МАГАЗИНА ── #}
+      <div class="rc-logo">
+        {% if c.obj.logo %}
+          <img src="{{ c.obj.logo.url }}" alt="{% t c.obj 'name' %}" loading="lazy" width="52" height="52">
+        {% else %}
+          {% t c.obj "name" as sn %}
+          <span class="rc-logo-letter">{{ sn|slice:":1" }}</span>
+        {% endif %}
+      </div>
+
+      {# ── ТЕЛО ── #}
+      <div class="rc-body">
+        <div class="rc-name">{% t c.obj "name" %}</div>
+
+        {% if c.cats %}
+        <div class="rc-cats">
+          {% for sc in c.cats|slice:":2" %}<span class="rc-cat"
+             style="--fc:{{ sc.color }}">{% t sc "name" %}</span>{% endfor %}
+        </div>
+        {% endif %}
+
+        <div class="rc-meta">
+          {% blocktrans count n=c.branches_count %}{{ n }} филиал{% plural %}{{ n }} филиала{% endblocktrans %}
+        </div>
+
+        <div class="rc-pills">
+          {% if c.has_delivery %}
+            <span class="rc-pill delivery">🚚 {% trans "Доставка" %}</span>
+            {% if c.min_fee %}
+              <span class="rc-pill">{% blocktrans with amt=c.min_fee|som %}Дост. {{ amt }}{% endblocktrans %}</span>
+            {% elif c.min_order %}
+              <span class="rc-pill">{% blocktrans with amt=c.min_order|som %}Мин. {{ amt }}{% endblocktrans %}</span>
+            {% endif %}
+          {% else %}
+            <span class="rc-pill">🥡 {% trans "Самовывоз" %}</span>
+          {% endif %}
+        </div>
+
+        {% if c.product %}
+        <div class="rc-dish">
+          {% if not c.product.photo %}
+          <span class="rc-dish-photo">🛍</span>
+          {% endif %}
+          <span class="rc-dish-text">
+            <span class="rc-dish-label">{% trans "Хит продаж" %}</span>
+            <span class="rc-dish-name">{% t c.product "name" %}</span>
+          </span>
+          {% if c.product.price %}
+          <span class="rc-dish-price">{{ c.product.price|floatformat:0 }}</span>
+          {% endif %}
+        </div>
+        {% endif %}
+      </div>
+    </a>

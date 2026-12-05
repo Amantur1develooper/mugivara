@@ -50,6 +50,11 @@
     }
 
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    /* Фильтры прячут карточки атрибутом hidden. У .rc и .biz-card свой
+       display, а он сильнее браузерного [hidden]{display:none} — без
+       этой строки кнопки категорий выглядели нерабочими: атрибут
+       ставился, а карточка оставалась на месте. */
+    [hidden] { display: none !important; }
     html { scroll-behavior: smooth; }
 
     body {

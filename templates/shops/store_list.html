@@ -5,6 +5,7 @@
 
 {% block head_extra %}
 {% include "public_site/_food_cat_styles.html" %}
+{% include "public_site/_food_card_styles.html" %}
 <style>
 /* ── WRAP ── */
 .sl-wrap {
@@ -318,29 +319,11 @@
   {% include "public_site/_shop_icons.html" %}
   {% include "public_site/_shop_cats.html" %}
 
-  <div class="sl-grid">
-    {% for c in stores %}
-    <a class="sc" href="{% url 'shops:store_detail' c.slug %}">
-      <div class="sc-photo">
-        {% if c.logo %}
-          <img src="{{ c.logo.url }}" alt="{{ c.name_ru }}" loading="lazy" decoding="async">
-        {% else %}
-          <div class="sc-photo-empty">
-            <div class="sc-photo-empty-letter">{{ c.name_ru|slice:":1" }}</div>
-          </div>
-        {% endif %}
-        <div class="sc-photo-grad"></div>
-        {% if c.rating and c.rating > 0 %}
-          <div class="sc-rating">⭐ {{ c.rating|floatformat:"-1" }}</div>
-        {% endif %}
-        <div class="sc-photo-name">{{ c.name_ru }}</div>
-      </div>
-
-      <div class="sc-body">
-        <span class="sc-branches">{{ c.branches.count }} {% trans "филиала" %}</span>
-        <span class="sc-cta">{% trans "Открыть" %} →</span>
-      </div>
-    </a>
+  {% comment %}Карточки те же, что у заведений: сверху фото товара,
+  поверх него маленький логотип, ниже всё остальное.{% endcomment %}
+  <div class="rl-grid">
+    {% for card in cards %}
+      {% include "public_site/_shop_card.html" with c=card %}
     {% empty %}
     <div class="sl-empty">
       <div class="sl-empty-icon">🔍</div>

@@ -86,7 +86,8 @@ def store_list(request):
     q = (request.GET.get("q") or "").strip()
     # порядок задаётся рейтингом (Meta.ordering у Store): выше оценка — выше
     # в списке, магазины без оценки идут следом по алфавиту
-    stores = Store.objects.filter(is_active=True).prefetch_related("shop_categories")
+    stores = (Store.objects.filter(is_active=True)
+              .prefetch_related("shop_categories", "branches"))
     if q:
         stores = stores.filter(name_ru__icontains=q)
 
@@ -113,6 +114,13 @@ def store_list(request):
         stores = [s for s in stores
                   if any(c.slug == scat for c in s.shop_categories.all())]
 
+    # Товар-визитка: витрина показывает те же карточки, что и главная —
+    # сверху товар, поверх него логотип. Логотип во всю карточку ничего
+    # не говорит о том, что внутри магазина.
+    from shops.cards import build_store_cards, featured_products
+    cards = build_store_cards(
+        stores, featured=featured_products([s.id for s in stores]))
+
     map_points = []
     for b in StoreBranch.objects.filter(is_active=True, lat__isnull=False, lon__isnull=False).select_related("store"):
         map_points.append({
@@ -126,6 +134,7 @@ def store_list(request):
 
     return render(request, "shops/store_list.html", {
         "stores": stores,
+        "cards": cards,
         "q": q,
         "shop_cats": shop_cats,
         "shop_cat_slug": scat,

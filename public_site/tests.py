@@ -134,6 +134,12 @@ class AutoRetagTests(TestCase):
     """Меню поменялось — категории должны обновиться сами."""
 
     def setUp(self):
+        # «Уже запланировано» — множество в модуле, оно переживает тест.
+        # id в тестовой базе выдаются заново с единицы, поэтому хвост от
+        # прошлого теста заблокировал бы планирование в этом.
+        from core import food_tagger
+        food_tagger._scheduled.clear()
+
         ensure_categories()
         self.r = Restaurant.objects.create(name_ru="Новое место", slug="t-auto")
         Branch.objects.create(restaurant=self.r, name_ru="Центр", is_active=True)
@@ -155,20 +161,40 @@ class AutoRetagTests(TestCase):
         self.assertIsNotNone(Restaurant.objects.get(pk=self.r.pk).food_tagged_at)
 
     def test_menu_change_marks_dirty_again(self):
-        """После пересчёта правка меню снова помечает заведение."""
+        """После пересчёта правка меню снова помечает заведение.
+
+        Сам пересчёт здесь глушим: проверяем именно метку «надо
+        пересчитать». Под тестами фоновая задача выполняется сразу
+        (см. core/background.py), и без заглушки метку тут же
+        снимал бы успевший отработать пересчёт.
+        """
+        from unittest.mock import patch
         from core.food_tagger import retag
         Item.objects.create(restaurant=self.r, name_ru="Пицца")
         retag(self.r)
         self.assertIsNotNone(Restaurant.objects.get(pk=self.r.pk).food_tagged_at)
 
-        Item.objects.create(restaurant=self.r, name_ru="Ролл Филадельфия")
+        with patch("core.background.run_in_background"):
+            Item.objects.create(restaurant=self.r, name_ru="Ролл Филадельфия")
         self.assertIsNone(Restaurant.objects.get(pk=self.r.pk).food_tagged_at)
 
     def test_section_change_marks_dirty(self):
+        from unittest.mock import patch
         from core.food_tagger import retag
         retag(self.r)
-        Category.objects.create(menu_set=self.menu, name_ru="Бургеры")
+        with patch("core.background.run_in_background"):
+            Category.objects.create(menu_set=self.menu, name_ru="Бургеры")
         self.assertIsNone(Restaurant.objects.get(pk=self.r.pk).food_tagged_at)
+
+    def test_menu_change_recalculates_by_itself(self):
+        """А без заглушки правка меню сама доводит пересчёт до конца."""
+        from core.food_tagger import retag
+        Item.objects.create(restaurant=self.r, name_ru="Пицца")
+        retag(self.r)
+        for i in range(12):
+            Item.objects.create(restaurant=self.r, name_ru=f"Ролл {i}")
+        self.assertIn("sushi", self._cats())
+        self.assertIsNotNone(Restaurant.objects.get(pk=self.r.pk).food_tagged_at)
 
     def test_categories_follow_the_menu(self):
         """Было суши — стали бургеры: категория меняется, а не копится."""

@@ -66,6 +66,29 @@ class ShopTaggerTests(TestCase):
             "Лавка", ["Мишки"], ["Мишка большой", "Мишка малый", "Мишка средний"]))
         self.assertIn("gifts", got)
 
+    def test_kyrgyz_bala_is_not_a_kids_shop(self):
+        """«Бала» — это и «парень»: «Kasapchy bala» мясная лавка, не детский."""
+        got = shop_tagger.pick(shop_tagger.analyse("Kasapchy bala", [], []))
+        self.assertIn("meat", got)
+        self.assertNotIn("kids", got)
+        # А однозначное «балдар» детским магазином быть обязано
+        self.assertIn("kids", shop_tagger.pick(
+            shop_tagger.analyse("Балдар дүкөнү", [], [])))
+
+    def test_pastry_cream_is_not_cosmetics(self):
+        """У кондитера крем-чиз, а не крем для рук."""
+        got = shop_tagger.pick(shop_tagger.analyse(
+            "Мир Кондитера", ["Кремы"],
+            ["Крем-чиз", "Заварной крем", "Крем для торта"]))
+        self.assertIn("sweets", got)
+        self.assertNotIn("beauty", got)
+
+    def test_cosmetic_cream_still_counts(self):
+        got = shop_tagger.pick(shop_tagger.analyse(
+            "Лавка", ["Парфюмерия"],
+            ["Крем для лица", "Крем для рук", "Шампунь"]))
+        self.assertIn("beauty", got)
+
     def test_generic_words_do_not_tag(self):
         """«Лавка» и «дом» — это просто «магазин», категорию не задают."""
         self.assertEqual(shop_tagger.pick(shop_tagger.analyse("Лавка", [], [])), [])
@@ -198,3 +221,93 @@ class ShopCategoryStripTests(TestCase):
     def test_product_search_and_category_live_together(self):
         r = self.client.get(self.url, {"scat": "flowers", "q": "Кондитерская"})
         self.assertEqual(list(r.context["stores"]), [])
+
+
+class StoreCardTests(TestCase):
+    """Карточка магазина: сверху товар, поверх него логотип."""
+
+    def setUp(self):
+        from shops.cards import build_store_cards, featured_products
+        self.build = build_store_cards
+        self.featured = featured_products
+
+        shop_tagger.ensure_categories()
+        self.store = Store.objects.create(name_ru="Цветочная", slug="flora",
+                                          rating="4.5")
+        self.store.shop_categories.add(ShopCategory.objects.get(slug="flowers"))
+        self.branch = StoreBranch.objects.create(
+            store=self.store, name_ru="Центр", is_active=True,
+            delivery_enabled=True, delivery_fee=150)
+        self.cat = StoreCategory.objects.create(store=self.store, name_ru="Букеты")
+
+    def _product(self, name, photo="stores/products/x.jpg", price=1000):
+        # bulk_create, а не create: save() у товара сжимает фотографию и
+        # лезет на диск за файлом, которого в тесте нет. Нам важна сама
+        # запись, а не картинка.
+        obj = StoreProduct(store=self.store, category=self.cat, name_ru=name,
+                           photo=photo, price=price, is_active=True,
+                           sell_direct=True)
+        return StoreProduct.objects.bulk_create([obj])[0]
+
+    def _cards(self):
+        stores = list(Store.objects.filter(id=self.store.id)
+                      .prefetch_related("branches", "shop_categories"))
+        return self.build(stores, featured=self.featured([self.store.id]))
+
+    def test_card_carries_the_product(self):
+        self._product("Букет роз")
+        card = self._cards()[0]
+        self.assertEqual(card["product"].name_ru, "Букет роз")
+
+    def test_product_without_photo_loses_to_one_with(self):
+        """Карточке нужна картинка: товар без фото её не украсит."""
+        self._product("Без фото", photo="")
+        self._product("С фото")
+        self.assertEqual(self._cards()[0]["product"].name_ru, "С фото")
+
+    def test_no_products_no_crash(self):
+        card = self._cards()[0]
+        self.assertIsNone(card["product"])
+
+    def test_card_fields(self):
+        self._product("Букет роз")
+        card = self._cards()[0]
+        self.assertEqual(card["branches_count"], 1)
+        self.assertTrue(card["has_delivery"])
+        self.assertTrue(card["rating_ok"])
+        self.assertEqual(card["cat_slugs"], "flowers")
+
+    def test_zero_rating_hides_the_star(self):
+        Store.objects.filter(id=self.store.id).update(rating=0)
+        self.store.refresh_from_db()
+        self.assertFalse(self._cards()[0]["rating_ok"])
+
+    def test_inactive_product_is_not_a_card(self):
+        p = self._product("Скрытый")
+        StoreProduct.objects.filter(id=p.id).update(is_active=False)
+        self.assertIsNone(self._cards()[0]["product"])
+
+    def test_catalogue_renders_product_photo_and_logo(self):
+        self._product("Букет роз")
+        h = self.client.get(reverse("shops:store_list")).content.decode()
+        self.assertIn("rc-banner", h)
+        self.assertIn("rc-logo", h)
+        self.assertIn("Букет роз", h)
+
+    def test_home_shows_ten_stores(self):
+        """На главной десять магазинов, а не восемь."""
+        for i in range(14):
+            s = Store.objects.create(name_ru=f"Магазин {i}", slug=f"shop-{i}")
+            StoreBranch.objects.create(store=s, name_ru="Центр", is_active=True)
+        r = self.client.get(reverse("public_site:home"))
+        self.assertEqual(len(r.context["store_cards"]), 10)
+
+    def test_card_hides_with_attribute_that_css_respects(self):
+        """Фильтр прячет карточки через hidden — правило должно быть в CSS.
+
+        У карточек свой display, он сильнее браузерного
+        [hidden]{display:none}: без явного правила кнопки категорий
+        ставили атрибут, а карточка оставалась на экране.
+        """
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertIn("[hidden] { display: none !important; }", h)
