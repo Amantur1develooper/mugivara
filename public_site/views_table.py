@@ -444,6 +444,15 @@ def table_success(request, token, order_id: int):
 def table_menu(request, token: str):
     _activate_qr_lang(request)
 
+    # Гость за столом сканирует QR и упирается в пустую 404, если
+    # заведение отключили за неоплату. Ему нужна не ошибка, а объяснение.
+    from public_site.views import suspended_page
+    place = get_object_or_404(
+        Place.objects.select_related("floor__branch__restaurant"),
+        token=token, is_active=True)
+    if place.floor.branch.restaurant.is_suspended:
+        return suspended_page(request, place.floor.branch.restaurant)
+
     place, branch = _get_active_place_and_branch(token)
 
     # Всё меню забираем тремя запросами вместо запроса на каждый раздел и

@@ -116,6 +116,16 @@ class Restaurant(TimeStampedModel):
     slug = models.SlugField(max_length=220, unique=True)
     logo = models.ImageField(upload_to="restaurants/logos/", blank=True, null=True)
     is_active = models.BooleanField(default=True)
+    # Отдельный рубильник, а не is_active=False: «выключено» и «не
+    # оплачено» — разные вещи. Выключенное заведение гостю не существует
+    # (404), неоплаченное показывает страницу с телефоном и обещанием
+    # включить. Ставить его на дубликат или на закрывшееся кафе нельзя:
+    # это публичное обвинение заведения в неуплате.
+    is_suspended = models.BooleanField(
+        "Отключено за неоплату", default=False,
+        help_text="Меню и страницы заведения закроются заглушкой с нашим "
+                  "телефоном. Снимите галочку — всё включится сразу.",
+    )
     rating = models.DecimalField("Рейтинг", max_digits=3, decimal_places=1, default=0.0)
     about_ru = models.TextField(blank=True, default="")
     about_ky = models.TextField(blank=True, default="")

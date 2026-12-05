@@ -245,7 +245,7 @@ def home(request):
     # по ссылке «Все заведения», там же работает фильтр по кухне.
     top_restaurants = list(
         Restaurant.objects
-        .filter(is_active=True, branches__is_active=True)
+        .filter(is_active=True, is_suspended=False, branches__is_active=True)
         .distinct()
         .prefetch_related("branches", "food_categories")
         .order_by("-rating", "name_ru")[:15]
@@ -476,7 +476,7 @@ def restaurants_list(request):
 
     qs = (
         Restaurant.objects
-        .filter(is_active=True)
+        .filter(is_active=True, is_suspended=False)
         .prefetch_related("branches", "food_categories")
         .order_by("-rating", "name_ru")
     )
@@ -559,7 +559,10 @@ def _restaurant_reviews(restaurant, branches):
 
 
 def restaurant_detail(request, slug):
-    restaurant = get_object_or_404(Restaurant, slug=slug, is_active=True)
+    restaurant = get_object_or_404(Restaurant, slug=slug)
+    blocked = venue_gate(request, restaurant)
+    if blocked:
+        return blocked
     branches = list(restaurant.branches.filter(is_active=True).order_by("name_ru"))
     is_open = any(b.is_open_now() for b in branches)
     reviews = _restaurant_reviews(restaurant, branches)
@@ -822,14 +825,51 @@ def _menu_template(branch):
     return "public_site/branch_menu.html"
 
 
+# ── ЗАВЕДЕНИЕ ОТКЛЮЧЕНО ЗА НЕОПЛАТУ ─────────────────────────────────────────
+
+# Телефон на заглушке. Лежит здесь, а не в шаблоне: его показывают сразу
+# несколько страниц, и менять его в одном месте надёжнее.
+SUPPORT_PHONE_TAIL = "558212040"
+SUPPORT_PHONE = "0558 212 040"
+
+
+def suspended_page(request, restaurant):
+    """Заглушка вместо меню: что случилось, кому звонить, когда включим.
+
+    503, а не 404: страница вернётся, как только заведение заплатит, и
+    поисковикам не нужно выкидывать её из индекса насовсем.
+    """
+    return render(request, "public_site/suspended.html", {
+        "restaurant": restaurant,
+        "support_phone": SUPPORT_PHONE,
+        "support_phone_tail": SUPPORT_PHONE_TAIL,
+    }, status=503)
+
+
+def venue_gate(request, restaurant, *extra_active):
+    """Пускать ли гостя на публичную страницу заведения.
+
+    Возвращает готовый ответ-заглушку, поднимает 404 или возвращает None,
+    если всё в порядке. Неоплата проверяется до is_active: заведение
+    обычно отключают обеими галочками сразу, и без этого порядка гость
+    опять получал бы 404 вместо объяснения.
+    """
+    from django.http import Http404
+    if restaurant.is_suspended:
+        return suspended_page(request, restaurant)
+    if not restaurant.is_active or not all(extra_active):
+        raise Http404("Venue is not active")
+    return None
+
+
 def branch_menu(request, branch_id: int):
-    # restaurant__is_active=True — если ресторан выключен, меню филиала
-    # (включая ссылку по QR-коду на столе) не должно открываться, даже если
-    # сам филиал формально ещё активен.
+    # Выключенный ресторан закрывает и меню филиала, даже если сам филиал
+    # формально активен — иначе QR-код со стола продолжал бы работать.
     branch = get_object_or_404(
-        Branch.objects.select_related("restaurant"),
-        id=branch_id, is_active=True, restaurant__is_active=True,
-    )
+        Branch.objects.select_related("restaurant"), id=branch_id)
+    blocked = venue_gate(request, branch.restaurant, branch.is_active)
+    if blocked:
+        return blocked
     ctx = _build_branch_menu_context(request, branch)
     return render(request, _menu_template(branch), ctx)
 
@@ -838,11 +878,11 @@ def restaurant_branch_menu(request, restaurant_slug: str, branch_id: int):
     """Clean URL: /restaurant-slug/<branch_id>/"""
     branch = get_object_or_404(
         Branch.objects.select_related("restaurant"),
-        id=branch_id,
-        restaurant__slug=restaurant_slug,
-        is_active=True,
-        restaurant__is_active=True,
+        id=branch_id, restaurant__slug=restaurant_slug,
     )
+    blocked = venue_gate(request, branch.restaurant, branch.is_active)
+    if blocked:
+        return blocked
     ctx = _build_branch_menu_context(request, branch)
     ctx["restaurant_slug"] = restaurant_slug  # for back link in template
     return render(request, _menu_template(branch), ctx)
@@ -1503,7 +1543,10 @@ from django.shortcuts import render, get_object_or_404
 from core.models import Restaurant
 
 def restaurant_contacts(request, slug: str):
-    restaurant = get_object_or_404(Restaurant, slug=slug, is_active=True)
+    restaurant = get_object_or_404(Restaurant, slug=slug)
+    blocked = venue_gate(request, restaurant)
+    if blocked:
+        return blocked
     branches = list(restaurant.branches.filter(is_active=True).order_by("name_ru"))
     is_open = any(b.is_open_now() for b in branches)
 
@@ -1523,7 +1566,10 @@ from django.shortcuts import render, get_object_or_404
 from core.models import Restaurant
 
 def restaurant_about(request, slug: str):
-    restaurant = get_object_or_404(Restaurant, slug=slug, is_active=True)
+    restaurant = get_object_or_404(Restaurant, slug=slug)
+    blocked = venue_gate(request, restaurant)
+    if blocked:
+        return blocked
     return render(request, "public_site/restaurant_about.html", {"restaurant": restaurant})
 
 

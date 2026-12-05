@@ -444,3 +444,70 @@ class CatalogueShowcaseTests(TestCase):
                                  discount_value=10, is_active=True)
         h = self.client.get(reverse("public_site:restaurants_list")).content.decode()
         self.assertNotIn("CATALOG10", h)
+
+
+class SuspendedVenueTests(TestCase):
+    """Отключённое за неоплату заведение объясняется, а не молчит 404-й."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.rest = Restaurant.objects.create(name_ru="Должник", slug="t-debt",
+                                             rating=4)
+        cls.branch = Branch.objects.create(restaurant=cls.rest, name_ru="Центр")
+        cls.ok = Restaurant.objects.create(name_ru="Платит", slug="t-paid", rating=5)
+        Branch.objects.create(restaurant=cls.ok, name_ru="Центр")
+
+    def _suspend(self):
+        Restaurant.objects.filter(id=self.rest.id).update(is_suspended=True)
+
+    def test_menu_shows_the_notice_instead_of_404(self):
+        self._suspend()
+        r = self.client.get(reverse("public_site:branch_menu", args=[self.branch.id]))
+        self.assertEqual(r.status_code, 503)
+        h = r.content.decode()
+        self.assertIn("0558 212 040", h)
+        self.assertIn("Должник", h)
+
+    def test_venue_pages_show_the_notice(self):
+        self._suspend()
+        for name in ("restaurant_contacts", "restaurant_about"):
+            with self.subTest(page=name):
+                r = self.client.get(reverse(f"public_site:{name}", args=[self.rest.slug]))
+                self.assertEqual(r.status_code, 503)
+
+    def test_paying_venue_is_untouched(self):
+        r = self.client.get(reverse("public_site:branch_menu", args=[self.branch.id]))
+        self.assertEqual(r.status_code, 200)
+
+    def test_plain_inactive_venue_still_gives_404(self):
+        """Удалённое или дублирующее заведение не обвиняем в неуплате."""
+        Restaurant.objects.filter(id=self.rest.id).update(is_active=False)
+        r = self.client.get(reverse("public_site:branch_menu", args=[self.branch.id]))
+        self.assertEqual(r.status_code, 404)
+
+    def test_suspended_wins_over_inactive(self):
+        """Заведение обычно гасят обеими галочками — причина важнее."""
+        Restaurant.objects.filter(id=self.rest.id).update(
+            is_active=False, is_suspended=True)
+        r = self.client.get(reverse("public_site:branch_menu", args=[self.branch.id]))
+        self.assertEqual(r.status_code, 503)
+
+    def test_suspended_venue_leaves_the_listings(self):
+        self._suspend()
+        for url in (reverse("public_site:home"),
+                    reverse("public_site:restaurants_list")):
+            with self.subTest(url=url):
+                h = self.client.get(url).content.decode()
+                self.assertNotIn("Должник", h)
+                self.assertIn("Платит", h)
+
+    def test_notice_has_no_emoji(self):
+        """Значки нарисованы в SVG: эмодзи на этой странице не должно быть."""
+        import re
+        self._suspend()
+        h = self.client.get(
+            reverse("public_site:branch_menu", args=[self.branch.id])).content.decode()
+        # Только сама карточка: подвал сайта и его эмодзи тут ни при чём.
+        body = h.split('<div class="sp-wrap">')[1].split("</main>")[0]
+        emoji = re.findall(r"[\U0001F300-\U0001FAFF☀-➿]", body)
+        self.assertEqual(emoji, [])

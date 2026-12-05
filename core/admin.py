@@ -336,12 +336,26 @@ class FoodCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display  = ("id", "name_ru", "slug", "place_category", "cuisines", "rating", "is_active")
-    list_editable = ("rating",)
+    list_display  = ("id", "name_ru", "slug", "place_category", "cuisines",
+                     "rating", "is_active", "is_suspended")
+    # is_suspended правится прямо в списке: отключить и включить за
+    # неоплату нужно быстро, заходить в карточку ради одной галочки долго.
+    list_editable = ("rating", "is_suspended")
     search_fields = ("name_ru", "slug")
-    list_filter   = ("is_active", "place_category", "food_categories")
+    list_filter   = ("is_active", "is_suspended", "place_category", "food_categories")
     ordering      = ("-rating",)
     filter_horizontal = ("food_categories",)
+    actions       = ("suspend_for_debt", "unsuspend")
+
+    @admin.action(description="Отключить за неоплату")
+    def suspend_for_debt(self, request, queryset):
+        n = queryset.update(is_suspended=True)
+        self.message_user(request, f"Отключено за неоплату: {n}")
+
+    @admin.action(description="Включить обратно (оплачено)")
+    def unsuspend(self, request, queryset):
+        n = queryset.update(is_suspended=False)
+        self.message_user(request, f"Включено обратно: {n}")
 
     @admin.display(description="Кухня")
     def cuisines(self, obj):

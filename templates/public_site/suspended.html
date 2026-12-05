@@ -1,0 +1,275 @@
+{% extends "base.html" %}
+{% load i18n i18n_attrs %}
+
+{% comment %}
+  Заведение отключено за неоплату. Страницу видит гость, который пришёл
+  по QR-коду со стола или по ссылке, — поэтому тон спокойный и по делу:
+  что случилось, кому звонить, когда включат. Все значки нарисованы
+  здесь же в SVG: эмодзи на такой странице выглядят несерьёзно и
+  по-разному на разных телефонах.
+{% endcomment %}
+
+{% block title %}{% t restaurant "name" %} — {% trans "меню временно недоступно" %}{% endblock %}
+{% block cta %}{% endblock %}
+
+{% block head_extra %}
+<meta name="robots" content="noindex">
+<style>
+  .sp-wrap {
+    min-height: 68vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 20px 72px;
+  }
+
+  .sp-card {
+    width: 100%;
+    max-width: 460px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 28px;
+    box-shadow: 0 24px 70px rgba(13,17,23,.10);
+    padding: 40px 32px 32px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  /* Тёплая подсветка сверху: карточка не должна читаться как ошибка */
+  .sp-card::before {
+    content: '';
+    position: absolute;
+    left: 50%; top: -140px;
+    width: 340px; height: 260px;
+    transform: translateX(-50%);
+    background: radial-gradient(ellipse at center,
+                rgba(255,138,0,.16), transparent 70%);
+    pointer-events: none;
+  }
+
+  /* ── Логотип заведения ── */
+  .sp-logo {
+    position: relative;
+    width: 84px; height: 84px;
+    margin: 0 auto 10px;
+    border-radius: 26px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .sp-logo img { width: 100%; height: 100%; object-fit: contain; background: #fff; }
+  .sp-logo-letter {
+    font-family: 'Unbounded', sans-serif;
+    font-weight: 900; font-size: 34px; line-height: 1;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+  }
+
+  /* Значок паузы поверх логотипа — нарисован, не эмодзи */
+  .sp-mark {
+    position: absolute;
+    right: -6px; bottom: -6px;
+    width: 34px; height: 34px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 3px solid var(--card);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .sp-mark svg { width: 14px; height: 14px; display: block; }
+
+  .sp-name {
+    font-family: 'Unbounded', sans-serif;
+    font-weight: 800; font-size: 15px;
+    letter-spacing: -.3px; color: var(--text2);
+    margin-top: 14px;
+  }
+
+  .sp-title {
+    font-family: 'Unbounded', sans-serif;
+    font-weight: 900;
+    font-size: clamp(22px, 5.4vw, 28px);
+    letter-spacing: -1px;
+    line-height: 1.15;
+    color: var(--text);
+    margin: 8px 0 12px;
+    text-wrap: balance;
+  }
+
+  .sp-text {
+    font-size: 14.5px;
+    line-height: 1.6;
+    color: var(--muted);
+    max-width: 330px;
+    margin: 0 auto;
+  }
+
+  /* ── Телефон ── */
+  .sp-call {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 11px;
+    margin-top: 24px;
+    padding: 15px 22px;
+    border-radius: 100px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    color: #fff;
+    text-decoration: none;
+    font-family: 'Unbounded', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: .2px;
+    box-shadow: 0 10px 26px rgba(255,77,28,.30);
+    transition: transform .18s, box-shadow .18s;
+  }
+  .sp-call:hover { transform: translateY(-2px); box-shadow: 0 16px 34px rgba(255,77,28,.38); }
+  .sp-call svg { width: 19px; height: 19px; flex-shrink: 0; }
+
+  .sp-wa {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+    padding: 11px 20px;
+    border-radius: 100px;
+    border: 1.5px solid var(--border);
+    background: var(--card);
+    color: var(--text2);
+    text-decoration: none;
+    font-size: 13.5px;
+    font-weight: 600;
+    transition: border-color .18s, color .18s;
+  }
+  .sp-wa:hover { border-color: var(--teal); color: var(--teal); }
+  .sp-wa svg { width: 17px; height: 17px; flex-shrink: 0; }
+
+  /* ── Обещание включить ── */
+  .sp-promise {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    text-align: left;
+    margin-top: 26px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(0,184,150,.07);
+    border: 1px solid rgba(0,184,150,.20);
+  }
+  .sp-promise svg { width: 18px; height: 18px; flex-shrink: 0; margin-top: 1px; }
+  .sp-promise-text { font-size: 13px; line-height: 1.5; color: #0F766E; }
+  .sp-promise-text b { font-weight: 700; }
+
+  .sp-foot {
+    margin-top: 26px;
+    padding-top: 18px;
+    border-top: 1px solid var(--border);
+    font-size: 11.5px;
+    letter-spacing: .3px;
+    color: var(--muted);
+  }
+  .sp-foot a { color: var(--muted); text-decoration: none; font-weight: 600; }
+  .sp-foot a:hover { color: var(--accent); }
+
+  /* Пульс вокруг значка паузы — тихий знак «на паузе, не сломано» */
+  .sp-ring {
+    position: absolute;
+    left: 50%; top: 42px;
+    width: 84px; height: 84px;
+    margin-left: -42px;
+    border-radius: 26px;
+    border: 2px solid rgba(255,77,28,.35);
+    animation: sp-pulse 2.8s ease-out infinite;
+    pointer-events: none;
+  }
+  @keyframes sp-pulse {
+    0%   { transform: scale(1);    opacity: .55; }
+    70%  { transform: scale(1.45); opacity: 0; }
+    100% { transform: scale(1.45); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sp-ring { animation: none; opacity: .3; }
+    .sp-call { transition: none; }
+  }
+
+  @media (max-width: 480px) {
+    .sp-wrap { padding: 28px 14px 56px; }
+    .sp-card { padding: 32px 20px 26px; border-radius: 24px; }
+    .sp-call { font-size: 17px; padding: 14px 18px; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sp-wrap">
+  <div class="sp-card">
+
+    <div class="sp-ring"></div>
+
+    <div class="sp-logo">
+      {% if restaurant.logo %}
+        <img src="{{ restaurant.logo.url }}" alt="{% t restaurant 'name' %}" width="84" height="84">
+      {% else %}
+        {% t restaurant "name" as rname %}
+        <span class="sp-logo-letter">{{ rname|slice:":1" }}</span>
+      {% endif %}
+
+      {# Значок паузы: две скруглённые полоски #}
+      <span class="sp-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="6" y="4" width="4.5" height="16" rx="2.25" fill="#fff"/>
+          <rect x="13.5" y="4" width="4.5" height="16" rx="2.25" fill="#fff"/>
+        </svg>
+      </span>
+    </div>
+
+    <div class="sp-name">{% t restaurant "name" %}</div>
+
+    <h1 class="sp-title">{% trans "Меню временно на паузе" %}</h1>
+
+    <p class="sp-text">
+      {% trans "Заведение не оплатило подписку Webordo, поэтому его меню и онлайн-заказ сейчас закрыты. Само кафе при этом может работать как обычно." %}
+    </p>
+
+    {# ── Телефон: главное действие на странице ── #}
+    <a class="sp-call" href="tel:+996{{ support_phone_tail }}">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M6.5 3h3l1.5 4-2 1.5a12 12 0 0 0 6.5 6.5L17 13l4 1.5v3a2 2 0 0 1-2.2 2A17 17 0 0 1 3 5.2 2 2 0 0 1 5 3h1.5Z"
+              stroke="#fff" stroke-width="1.9" stroke-linejoin="round"/>
+      </svg>
+      {{ support_phone }}
+    </a>
+
+    <div>
+      <a class="sp-wa" href="https://wa.me/996{{ support_phone_tail }}" rel="nofollow noopener" target="_blank">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M3.5 20.5l1.3-4.3A8.2 8.2 0 1 1 8 19.3l-4.5 1.2Z"
+                stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+          <path d="M9 9.2c.2 1 .7 2 1.5 2.8.8.8 1.8 1.3 2.8 1.5l.9-1.1 2 .9v1.3c0 .6-.5 1.1-1.1 1a8.4 8.4 0 0 1-7.2-7.2c-.1-.6.4-1.1 1-1.1h1.3l.9 2L9 9.2Z"
+                fill="currentColor"/>
+        </svg>
+        {% trans "Написать в WhatsApp" %}
+      </a>
+    </div>
+
+    {# ── Что будет после оплаты ── #}
+    <div class="sp-promise">
+      <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" stroke="#0F766E" stroke-width="1.8"/>
+        <path d="M8 12.3l2.6 2.6L16 9.5" stroke="#0F766E" stroke-width="2"
+              stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="sp-promise-text">
+        {% blocktrans %}После оплаты включаем <b>в тот же день</b> — меню, QR-коды на столах и заказы заработают в прежнем виде, ничего настраивать заново не нужно.{% endblocktrans %}
+      </span>
+    </div>
+
+    <div class="sp-foot">
+      <a href="{% url 'public_site:home' %}">Webordo</a> ·
+      <a href="{% url 'public_site:restaurants_list' %}">{% trans "другие заведения" %}</a>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
