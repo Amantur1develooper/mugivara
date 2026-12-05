@@ -261,6 +261,20 @@ CACHES = {
 }
 
 
+# ── Карта на публичных страницах ─────────────────────────────────────────
+# Плитки карты. CARTO, который стоял здесь раньше, с некоторых пор без
+# API-ключа отдаёт вместо карты картинку «API KEY REQUIRED» — именно
+# из-за неё карта на главной выглядела пустой. OpenStreetMap ключа не
+# требует. Если появится платный тариф (MapTiler, CARTO, Stadia) —
+# достаточно задать переменные окружения, шаблоны трогать не нужно.
+MAP_TILE_URL = os.environ.get(
+    "MAP_TILE_URL", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+MAP_TILE_ATTRIBUTION = os.environ.get(
+    "MAP_TILE_ATTRIBUTION",
+    '© <a href="https://www.openstreetmap.org/copyright" '
+    'target="_blank" rel="noopener">OpenStreetMap</a>')
+
+
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = REDIS_URL
 

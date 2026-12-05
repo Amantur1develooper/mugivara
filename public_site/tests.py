@@ -511,3 +511,54 @@ class SuspendedVenueTests(TestCase):
         body = h.split('<div class="sp-wrap">')[1].split("</main>")[0]
         emoji = re.findall(r"[\U0001F300-\U0001FAFF☀-➿]", body)
         self.assertEqual(emoji, [])
+
+
+class HomeMapTests(TestCase):
+    """Карта на главной.
+
+    Она однажды уже сломалась молча: провайдер плиток начал требовать
+    API-ключ и вместо карты отдавал картинку «API KEY REQUIRED». Тесты
+    ловят именно это — что адрес плиток доезжает до страницы и что он
+    не ведёт к провайдеру, который без ключа ничего не рисует.
+    """
+
+    def setUp(self):
+        self.rest = Restaurant.objects.create(name_ru="Карта кафе", slug="map-cafe")
+        self.branch = Branch.objects.create(
+            restaurant=self.rest, name_ru="Центр", is_active=True)
+
+    def test_tile_source_reaches_the_page(self):
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertIn("_hmTiles", h)
+        self.assertIn("{z}/{x}/{y}", h)
+
+    def test_no_keyless_carto(self):
+        """CARTO без ключа отдаёт заглушку вместо плиток — его тут быть не должно."""
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertNotIn("cartocdn.com", h)
+
+    def test_attribution_is_present(self):
+        """Копирайт карты обязателен по лицензии источника."""
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertIn("attribution", h)
+        self.assertIn("openstreetmap.org/copyright", h)
+
+    def test_branch_without_coords_is_not_a_point(self):
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertIn("const _hmPoints = []", h)
+
+    def test_branch_with_coords_becomes_a_point(self):
+        Branch.objects.filter(id=self.branch.id).update(
+            lat="40.5283000", lon="72.7985000")
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertIn('"lat": 40.5283', h)
+        self.assertIn('"type": "restaurant"', h)
+
+    def test_points_carry_no_emoji(self):
+        """Значки меток рисуются в SVG, эмодзи в данных точек не нужны."""
+        Branch.objects.filter(id=self.branch.id).update(
+            lat="40.5283000", lon="72.7985000")
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        points = h.split("const _hmPoints = ")[1].split(";\n")[0]
+        self.assertNotIn("\\ud83c", points.encode("ascii", "backslashreplace").decode())
+        self.assertNotIn('"icon"', points)

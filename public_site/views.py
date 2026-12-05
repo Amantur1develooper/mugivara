@@ -1,5 +1,6 @@
 from collections import Counter
 from urllib.parse import quote
+from django.conf import settings
 from django.db.models import Q, F
 from core.models import FoodCategory, Restaurant, Branch
 from public_site.cards import (build_restaurant_cards, featured_dishes,
@@ -416,7 +417,6 @@ def home(request):
             "name":  b.name_ru,
             "biz":   b.restaurant.name_ru,
             "type":  "restaurant",
-            "icon":  "🍽",
             "addr":  b.address,
             "url":   url,
         })
@@ -431,7 +431,6 @@ def home(request):
             "name":  b.name_ru,
             "biz":   b.store.name_ru,
             "type":  "store",
-            "icon":  "🏪",
             "addr":  b.address,
             "url":   url,
         })
@@ -458,6 +457,10 @@ def home(request):
         "metal_cards":        metal_cards,
         "stats":            stats,
         "map_points_json":  _json.dumps(map_points, ensure_ascii=False),
+        "map_tile_json":    _json.dumps({
+            "url":         settings.MAP_TILE_URL,
+            "attribution": settings.MAP_TILE_ATTRIBUTION,
+        }, ensure_ascii=False),
     })
 
 

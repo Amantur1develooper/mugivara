@@ -3488,8 +3488,14 @@ msgid "Города КР"
 msgstr "Cities of KR"
 
 #: templates/public_site/home.html:1293
-msgid "📍 Мы на карте"
-msgstr "📍 We're on the map"
+msgid "Мы на карте"
+msgstr "We're on the map"
+
+msgid "Точек пока нет"
+msgstr "No places yet"
+
+msgid "Заведения появятся здесь, как только отметят себя на карте в настройках филиала."
+msgstr "Venues show up here as soon as they pin themselves on the map in branch settings."
 
 #: templates/public_site/home.html:1294
 msgid "Нажмите на точку чтобы открыть"
