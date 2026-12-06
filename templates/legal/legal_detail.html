@@ -30,6 +30,11 @@
     overflow: hidden;
   }
   .ld-org-logo img { width: 100%; height: 100%; object-fit: cover; }
+  /* Логотипа нет — рисуем весы золотом по тёмно-синему. Тот же знак и
+     те же цвета, что у логотипа из draw_legal_logo, чтобы страница не
+     разъезжалась, когда картинку всё-таки загрузят. */
+  .ld-org-logo-mark { background: linear-gradient(150deg, #13213A, #223E6B); }
+  .ld-org-logo-mark svg { width: 54%; height: auto; color: #E8C77E; }
   .ld-org-info { flex: 1; min-width: 0; }
   .ld-org-name {
     font-family: 'Unbounded', sans-serif; font-weight: 900;
@@ -41,7 +46,13 @@
     display: flex; align-items: flex-start; gap: 10px;
     font-size: 14px; color: var(--text2);
   }
-  .ld-meta-icon { font-size: 16px; flex-shrink: 0; margin-top: 1px; }
+  /* Значки нарисованы (legal/_legal_icons.html): эмодзи на каждой
+     системе своего цвета и размера, и строка контактов от них рябит. */
+  .ld-meta-icon {
+    width: 17px; height: 17px; flex-shrink: 0; margin-top: 1px;
+    color: #2563EB; opacity: .8;
+  }
+  .ld-btn-ico { width: 16px; height: 16px; flex-shrink: 0; }
 
   .ld-desc {
     font-size: 14px; color: var(--text2); line-height: 1.7;
@@ -70,7 +81,17 @@
   .ld-tel-btn:hover { border-color: rgba(37,99,235,0.3); color: #2563EB; background: rgba(37,99,235,0.04); }
 
   /* Services */
+  /* display:inline-block обязателен: в base.html лежит сброс Tailwind
+     с svg{display:block}, и без этого значок уезжает на свою строку. */
+  .ld-title-ico {
+    display: inline-block; width: 18px; height: 18px; color: #2563EB;
+    flex-shrink: 0;
+  }
+  .ld-note-ico {
+    display: inline-block; width: 15px; height: 15px; vertical-align: -3px;
+  }
   .ld-section-title {
+    display: flex; align-items: center; gap: 8px;
     font-family: 'Unbounded', sans-serif; font-weight: 800;
     font-size: 16px; color: var(--text); margin-bottom: 16px; letter-spacing: -0.3px;
   }
@@ -87,6 +108,25 @@
     width: 100%; aspect-ratio: 16/9; object-fit: cover;
     display: block; background: #f0f4ff;
   }
+  /* Обложка услуги. Фото у юруслуг обычно нет и не будет: снимок офиса
+     ничего не говорит о разводе или о взыскании долга. Поэтому рисуем
+     знак на тон своего цвета — цвет и ключ даёт legal/icons.py.
+     Загруженное фото всегда важнее этой обложки. */
+  .svc-cover {
+    width: 100%; aspect-ratio: 16/9; position: relative; overflow: hidden;
+    background: linear-gradient(140deg, var(--sc-bg) 0%, #FFFFFF 100%);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .svc-cover-ico {
+    position: relative; width: 32%; max-width: 70px; height: auto;
+    color: var(--sc); display: block;
+  }
+  /* Тот же знак крупно и бледно — иначе обложка выглядит недоделанной */
+  .svc-cover-ghost {
+    position: absolute; right: -7%; bottom: -36%; width: 54%; height: auto;
+    color: var(--sc); opacity: .09;
+  }
   .svc-body { padding: 16px 18px; display: flex; align-items: flex-start; gap: 14px; }
   .svc-info { flex: 1; min-width: 0; }
   .svc-name { font-size: 15px; font-weight: 700; color: var(--text); margin-bottom: 4px; }
@@ -98,6 +138,8 @@
     font-size: 18px; color: var(--text); letter-spacing: -0.5px; line-height: 1;
   }
   .svc-price-note { font-size: 11px; color: var(--muted); margin-bottom: 10px; margin-top: 2px; }
+  /* «Договорная» — не сумма, и крупными цифрами её набирать не за что */
+  .svc-price-deal { font-size: 15px; letter-spacing: -.2px; }
   .svc-order-btn {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 9px 16px; border-radius: 10px; font-size: 13px; font-weight: 700;
@@ -198,41 +240,44 @@
 {% endblock %}
 
 {% block content %}
+{% include "legal/_legal_icons.html" %}
 <div class="ld-page">
 
   <a href="{% url 'legal:legal_list' %}" class="ld-back">← {% trans "Все организации" %}</a>
 
   <!-- Org info -->
   <div class="ld-org-card">
-    <div class="ld-org-logo">
+    <div class="ld-org-logo{% if not org.logo %} ld-org-logo-mark{% endif %}">
       {% if org.logo %}
         <img src="{{ org.logo.url }}" alt="{% t org 'name' %}">
-      {% else %}⚖️{% endif %}
+      {% else %}
+        <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-scales"/></svg>
+      {% endif %}
     </div>
     <div class="ld-org-info">
       <div class="ld-org-name">{% t org "name" %}</div>
       <div class="ld-meta-grid">
         {% if org.address %}
         <div class="ld-meta-row">
-          <span class="ld-meta-icon">📍</span>
+          <svg class="ld-meta-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-pin"/></svg>
           <span>{{ org.address }}</span>
         </div>
         {% endif %}
         {% if org.working_hours %}
         <div class="ld-meta-row">
-          <span class="ld-meta-icon">🕐</span>
+          <svg class="ld-meta-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-clock"/></svg>
           <span>{{ org.working_hours }}</span>
         </div>
         {% endif %}
         {% if org.phone %}
         <div class="ld-meta-row">
-          <span class="ld-meta-icon">📞</span>
+          <svg class="ld-meta-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-phone"/></svg>
           <span>{{ org.phone }}</span>
         </div>
         {% endif %}
         {% if org.map_url %}
         <div class="ld-meta-row">
-          <span class="ld-meta-icon">🗺</span>
+          <svg class="ld-meta-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-map"/></svg>
           <a href="{{ org.map_url }}" target="_blank" rel="noopener" style="color:#2563EB;text-decoration:none;">{% trans "Открыть на карте" %}</a>
         </div>
         {% endif %}
@@ -250,17 +295,25 @@
         </a>
         {% endif %}
         {% if org.phone %}
-        <a href="tel:{{ org.phone }}" class="ld-tel-btn">📞 {% trans "Позвонить" %}</a>
+        <a href="tel:{{ org.phone }}" class="ld-tel-btn"><svg class="ld-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-phone"/></svg> {% trans "Позвонить" %}</a>
+        {% endif %}
+        {% if org.instagram_url %}
+        <a href="{{ org.instagram_url }}" target="_blank" rel="noopener" class="ld-tel-btn ld-ig-btn">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="vertical-align:-2px">
+            <path d="M12 2c2.72 0 3.06.01 4.12.06 1.06.05 1.79.22 2.43.47.66.26 1.22.6 1.77 1.15.55.55.9 1.11 1.15 1.77.25.64.42 1.37.47 2.43.05 1.06.06 1.4.06 4.12s-.01 3.06-.06 4.12c-.05 1.06-.22 1.79-.47 2.43a4.9 4.9 0 0 1-1.15 1.77 4.9 4.9 0 0 1-1.77 1.15c-.64.25-1.37.42-2.43.47-1.06.05-1.4.06-4.12.06s-3.06-.01-4.12-.06c-1.06-.05-1.79-.22-2.43-.47a4.9 4.9 0 0 1-1.77-1.15 4.9 4.9 0 0 1-1.15-1.77c-.25-.64-.42-1.37-.47-2.43C2.01 15.06 2 14.72 2 12s.01-3.06.06-4.12c.05-1.06.22-1.79.47-2.43.26-.66.6-1.22 1.15-1.77A4.9 4.9 0 0 1 5.45 2.53c.64-.25 1.37-.42 2.43-.47C8.94 2.01 9.28 2 12 2zm0 1.8c-2.67 0-2.99.01-4.04.06-.97.04-1.5.2-1.85.34-.46.18-.79.4-1.14.75-.35.35-.57.68-.75 1.14-.14.35-.3.88-.34 1.85C3.83 9 3.8 9.34 3.8 12s.01 2.99.06 4.04c.04.97.2 1.5.34 1.85.18.46.4.79.75 1.14.35.35.68.57 1.14.75.35.14.88.3 1.85.34 1.05.05 1.37.06 4.04.06s2.99-.01 4.04-.06c.97-.04 1.5-.2 1.85-.34.46-.18.79-.4 1.14-.75.35-.35.57-.68.75-1.14.14-.35.3-.88.34-1.85.05-1.05.06-1.37.06-4.04s-.01-2.99-.06-4.04c-.04-.97-.2-1.5-.34-1.85a3.1 3.1 0 0 0-.75-1.14 3.1 3.1 0 0 0-1.14-.75c-.35-.14-.88-.3-1.85-.34C14.99 3.81 14.67 3.8 12 3.8zm0 3.05a5.15 5.15 0 1 1 0 10.3 5.15 5.15 0 0 1 0-10.3zm0 1.8a3.35 3.35 0 1 0 0 6.7 3.35 3.35 0 0 0 0-6.7zm5.35-1.98a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0z"/>
+          </svg>
+          Instagram
+        </a>
         {% endif %}
         {% if org.map_url %}
-        <a href="{{ org.map_url }}" target="_blank" rel="noopener" class="ld-tel-btn">🗺 {% trans "На карте" %}</a>
+        <a href="{{ org.map_url }}" target="_blank" rel="noopener" class="ld-tel-btn"><svg class="ld-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-map"/></svg> {% trans "На карте" %}</a>
         {% endif %}
       </div>
     </div>
   </div>
 
   <!-- Services list -->
-  <div class="ld-section-title">📋 {% trans "Услуги и цены" %}</div>
+  <div class="ld-section-title"><svg class="ld-title-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-list"/></svg> {% trans "Услуги и цены" %}</div>
 
   {% if services %}
   <div class="svc-list">
@@ -268,6 +321,11 @@
     <div class="svc-card">
       {% if svc.photo %}
       <img src="{{ svc.photo.url }}" class="svc-photo" alt="{% t svc 'name' %}">
+      {% else %}
+      <div class="svc-cover" style="--sc:{{ svc.icon_color }};--sc-bg:{{ svc.icon_color_light }}">
+        <svg class="svc-cover-ghost" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-{{ svc.icon_key }}"/></svg>
+        <svg class="svc-cover-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-{{ svc.icon_key }}"/></svg>
+      </div>
       {% endif %}
       <div class="svc-body">
       <div class="svc-info">
@@ -277,19 +335,23 @@
         {% endif %}
       </div>
       <div class="svc-right">
-        <div class="svc-price">{{ svc.price|som }}</div>
+        <div class="svc-price{% if not svc.price %} svc-price-deal{% endif %}">
+          {% if svc.price %}{{ svc.price|som }}{% else %}{% trans "Договорная" %}{% endif %}
+        </div>
         {% if svc.price_note %}
         <div class="svc-price-note">{{ svc.price_note }}</div>
+        {% elif not svc.price %}
+        <div class="svc-price-note">{% trans "обсудим на консультации" %}</div>
         {% endif %}
         <button class="svc-order-btn"
                 data-svc-id="{{ svc.id }}"
                 data-svc-name="{% t svc 'name' %}"
-                data-svc-price="{{ svc.price|floatformat:0 }}"
+                data-svc-price="{% if svc.price %}{{ svc.price|floatformat:0 }}{% else %}0{% endif %}"
                 data-svc-note="{{ svc.price_note }}"
                 data-org-name="{% t org 'name' %}"
                 data-org-phone="{{ org.whatsapp_digits }}"
                 onclick="openModal(this)">
-          ✉️ {% trans "Обратиться" %}
+          <svg class="ld-btn-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-mail"/></svg> {% trans "Обратиться" %}
         </button>
       </div>
       </div>{# /svc-body #}
@@ -327,7 +389,7 @@
     </div>
 
     <p class="modal-hint">
-      📱 {% trans "После отправки заявка придёт в Telegram организации, и откроется WhatsApp для связи." %}
+      <svg class="ld-note-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-send"/></svg> {% trans "После отправки заявка придёт в Telegram организации, и откроется WhatsApp для связи." %}
     </p>
 
     <button class="modal-submit" id="modalSubmitBtn" onclick="submitModal()">
@@ -346,6 +408,7 @@ const T = {
   org: "{% trans 'Организация' %}",
   service: "{% trans 'Услуга' %}",
   price: "{% trans 'Стоимость' %}",
+  deal:  "{% trans 'Договорная' %}",
   fio: "{% trans 'ФИО' %}",
   phone: "{% trans 'Телефон' %}",
   situation: "{% trans 'Ситуация' %}",
@@ -406,7 +469,10 @@ function submitModal() {
   document.getElementById("modalSubmitText").textContent = T.sending;
 
   // WhatsApp сообщение
-  const priceStr = _svcNote ? `${_svcPrice} ${CUR} (${_svcNote})` : `${_svcPrice} ${CUR}`;
+  /* Ноль — это «договорная», а не ноль сом: в заявку уходит словом. */
+  const priceStr = (!_svcPrice || _svcPrice === '0')
+    ? T.deal
+    : (_svcNote ? `${_svcPrice} ${CUR} (${_svcNote})` : `${_svcPrice} ${CUR}`);
   let msg = `${T.reqLegal}\n\n${T.org}: ${_orgName}\n${T.service}: ${_svcName}\n${T.price}: ${priceStr}\n\n👤 ${T.fio}: ${fio}`;
   if (phone) msg += `\n📞 ${T.phone}: ${phone}`;
   msg += `\n\n📋 ${T.situation}:\n${situation}`;

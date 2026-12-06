@@ -30,6 +30,25 @@ class ShopTaggerTests(TestCase):
         got = shop_tagger.pick(shop_tagger.analyse("Лавка", [], products))
         self.assertNotIn("flowers", got)
 
+    def test_a_few_items_in_a_big_catalogue_do_not_tag(self):
+        """Три свечки на триста тортов — не «дом и интерьер».
+
+        Так «Мир Кондитера» и уехал в интерьер: сработал запасной
+        порог «хотя бы три товара», который по арифметике включался
+        только в больших каталогах — там, где три товара ничего и
+        не значат.
+        """
+        products = [f"Торт {i}" for i in range(300)] + ["Свеча для торта"] * 3
+        got = shop_tagger.pick(shop_tagger.analyse("Мир Кондитера", [], products))
+        self.assertIn("sweets", got)
+        self.assertNotIn("home", got)
+
+    def test_small_catalogue_still_tags(self):
+        """А в маленьком магазине три товара — это уже весь ассортимент."""
+        got = shop_tagger.pick(shop_tagger.analyse(
+            "Лавка", [], ["Букет роз", "Розы 5шт", "Хризантемы", "Чай"]))
+        self.assertIn("flowers", got)
+
     def test_a_real_share_is(self):
         products = [f"Букет {i}" for i in range(20)] + [f"Товар {i}" for i in range(80)]
         self.assertIn("flowers", shop_tagger.pick(shop_tagger.analyse("Лавка", [], products)))

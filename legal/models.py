@@ -20,6 +20,9 @@ class LegalOrg(TimeStampedModel):
     working_hours = models.CharField("Часы работы", max_length=200, blank=True, default="",
                                      help_text="Пример: Пн–Пт: 09:00–18:00")
     map_url       = models.URLField("Ссылка на карту", blank=True, default="")
+    instagram_url = models.URLField("Instagram", blank=True, default="",
+                                    help_text="Для многих юристов это основная "
+                                              "витрина — покажем кнопкой на странице.")
     logo          = models.ImageField("Логотип", upload_to="legal/logos/", blank=True, null=True)
     tg_chat_id    = models.CharField("TG Chat ID", max_length=50, blank=True, default="",
                                      help_text="ID чата/группы Telegram куда слать заявки. Пример: -1001234567890")
@@ -67,6 +70,27 @@ class LegalService(TimeStampedModel):
 
     def __str__(self):
         return f"{self.org}: {self.name}"
+
+    # ── Обложка карточки ─────────────────────────────────────────────────
+    # Фото у юруслуг обычно нет, поэтому карточке рисуем значок. Ключ и
+    # цвет выводятся из названия — см. legal/icons.py.
+    @property
+    def _icon(self):
+        from legal.icons import icon_for
+        return icon_for(self.name)
+
+    @property
+    def icon_key(self):
+        return self._icon[0]
+
+    @property
+    def icon_color(self):
+        return self._icon[1]
+
+    @property
+    def icon_color_light(self):
+        from legal.icons import lighten
+        return lighten(self._icon[1])
 
 
 class LegalMembership(TimeStampedModel):

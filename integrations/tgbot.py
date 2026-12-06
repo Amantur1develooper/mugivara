@@ -78,7 +78,8 @@ def in_background(fn, *args, **kwargs):
             from django.db import connections
             connections.close_all()
 
-    threading.Thread(target=runner, daemon=True).start()
+    from core.background import run_in_background
+    run_in_background(runner)
 
 
 # ── подписанные ссылки на карточку ───────────────────────────────────────────

@@ -1,0 +1,225 @@
+{% comment %}
+Нарисованные значки для юридических услуг. Подключается один раз на
+страницу, дальше карточки ссылаются через <use href="#ls-...">.
+
+Ключ значка не хранится в базе — его выводит legal/icons.py из названия
+услуги. Цвет приходит снаружи, значки рисуются currentColor.
+
+Сетка 24×24, обводка 1.6 — одинаковая у всех, иначе в ряду карточек
+значки разной плотности бросаются в глаза.
+{% endcomment %}
+<svg width="0" height="0" focusable="false" aria-hidden="true"
+     style="position:absolute;width:0;height:0;overflow:hidden">
+  <defs>
+
+    {# ── Весы: общий знак юруслуг и запасной логотип организации ── #}
+    <symbol id="ls-scales" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="4.4" r="1.3"/>
+        <path d="M12 5.7V19"/>
+        <path d="M8.8 19h6.4"/>
+        <path d="M3.6 7.6h16.8"/>
+        <path d="M5.2 7.6v2.2M18.8 7.6v2.2"/>
+        <path d="M2.2 9.8q3 4.6 6 0M15.8 9.8q3 4.6 6 0"/>
+      </g>
+    </symbol>
+
+    {# ── Консультация ── #}
+    <symbol id="ls-consult" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4.5 4h15a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H10l-4.2 3.6V16.5h-1.3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"/>
+        <path d="M7.2 8.6h9.6M7.2 12h6.4"/>
+      </g>
+    </symbol>
+
+    {# ── Регистрация и ликвидация бизнеса ── #}
+    <symbol id="ls-company" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2.8 9.4 12 3.6l9.2 5.8"/>
+        <path d="M4.4 9.4h15.2"/>
+        <path d="M6.6 9.4V19M10.2 9.4V19M13.8 9.4V19M17.4 9.4V19"/>
+        <path d="M2.6 19h18.8"/>
+      </g>
+    </symbol>
+
+    {# ── Договоры ── #}
+    <symbol id="ls-contract" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 2.8h8l4 4V21H6Z"/>
+        <path d="M14 2.8v4h4"/>
+        <path d="M8.8 11h6.4M8.8 13.8h6.4"/>
+        <path d="M8.8 17.6q1.3-1.9 2.6 0t2.6 0"/>
+      </g>
+    </symbol>
+
+    {# ── Суд ── #}
+    <symbol id="ls-court" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <g transform="rotate(-40 12 12)">
+          <rect x="7.4" y="2.6" width="9.2" height="5.4" rx="1.7"/>
+          <path d="M12 8v11.2"/>
+        </g>
+        <path d="M4.2 21.3h15.6"/>
+      </g>
+    </symbol>
+
+    {# ── Взыскание долгов ── #}
+    <symbol id="ls-debt" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <ellipse cx="12" cy="5.8" rx="7" ry="2.8"/>
+        <path d="M5 5.8v12.4c0 1.55 3.13 2.8 7 2.8s7-1.25 7-2.8V5.8"/>
+        <path d="M19 11.2c0 1.55-3.13 2.8-7 2.8s-7-1.25-7-2.8"/>
+        <path d="M19 15.6c0 1.55-3.13 2.8-7 2.8s-7-1.25-7-2.8"/>
+      </g>
+    </symbol>
+
+    {# ── Трудовые споры ── #}
+    <symbol id="ls-labor" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4.2" y="4.2" width="15.6" height="16.6" rx="2.4"/>
+        <rect x="9" y="2.2" width="6" height="3.8" rx="1.2"/>
+        <circle cx="12" cy="11.4" r="2.3"/>
+        <path d="M8 17.8a4 4 0 0 1 8 0"/>
+      </g>
+    </symbol>
+
+    {# ── Семейные дела ── #}
+    <symbol id="ls-family" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="7.4" cy="11.6" r="2.2"/>
+        <circle cx="16.6" cy="11.6" r="2.2"/>
+        <path d="M3.7 20.4c0-2.6 1.6-4.2 3.7-4.2s3.7 1.6 3.7 4.2"/>
+        <path d="M12.9 20.4c0-2.6 1.6-4.2 3.7-4.2s3.7 1.6 3.7 4.2"/>
+        <path d="M12 8.4c-1.4-1.1-3-2-3-3.4 0-1.1 1-1.9 2-1.9.5 0 .8.2 1 .4.2-.2.5-.4 1-.4 1 0 2 .8 2 1.9 0 1.4-1.6 2.3-3 3.4Z"/>
+      </g>
+    </symbol>
+
+    {# ── Недвижимость и земля ── #}
+    <symbol id="ls-realty" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 10.6 12 4l9 6.6"/>
+        <path d="M5.4 9.4V19.4h13.2V9.4"/>
+        <path d="M10.2 19.4v-5.2h3.6v5.2"/>
+        <path d="M2 21.6h20"/>
+      </g>
+    </symbol>
+
+    {# ── Наследство ── #}
+    <symbol id="ls-heir" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.4" y="2.6" width="11.2" height="17" rx="2"/>
+        <path d="M6.4 7h5.2M6.4 10.4h5.2M6.4 13.8h3.2"/>
+        <circle cx="18" cy="15.4" r="3.3"/>
+        <path d="M16 18.2 15.4 21.8 18 20.4l2.6 1.4-.6-3.6"/>
+      </g>
+    </symbol>
+
+    {# ── Налоги ── #}
+    <symbol id="ls-tax" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <rect x="4.6" y="2.8" width="14.8" height="18.4" rx="2.4"/>
+        <circle cx="9.8" cy="9" r="1.6"/>
+        <circle cx="14.2" cy="15" r="1.6"/>
+        <path d="M15.4 7.8 8.6 16.2"/>
+      </g>
+    </symbol>
+
+    {# ── Абонентское обслуживание ── #}
+    <symbol id="ls-retainer" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3.4" y="5" width="17.2" height="15.8" rx="2.4"/>
+        <path d="M3.4 9.6h17.2"/>
+        <path d="M8 3v3.4M16 3v3.4"/>
+        <path d="M8.6 14.8 11 17.2l4.8-4.8"/>
+      </g>
+    </symbol>
+
+    {# ── Миграция и гражданство ── #}
+    <symbol id="ls-migration" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.6"/>
+        <ellipse cx="12" cy="12" rx="3.7" ry="8.6"/>
+        <path d="M3.4 12h17.2"/>
+      </g>
+    </symbol>
+
+    {# ── Интеллектуальная собственность ── #}
+    <symbol id="ls-ip" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M8.2 14.6a5.7 5.7 0 1 1 7.6 0l-.6 2.2H8.8Z"/>
+        <path d="M9.4 19h5.2M10.4 21.4h3.2"/>
+      </g>
+    </symbol>
+
+    {# ── Мелочь интерфейса: адрес, часы, телефон, карта, список, письмо ── #}
+    <symbol id="ls-ui-pin" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21.4s7-6.4 7-11.2a7 7 0 1 0-14 0c0 4.8 7 11.2 7 11.2Z"/>
+        <circle cx="12" cy="10" r="2.6"/>
+      </g>
+    </symbol>
+
+    <symbol id="ls-ui-clock" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="8.6"/>
+        <path d="M12 6.8V12l3.6 2.1"/>
+      </g>
+    </symbol>
+
+    <symbol id="ls-ui-phone" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7 3.2h3.1l1.6 4-2 1.4a12.4 12.4 0 0 0 5.7 5.7l1.4-2 4 1.6V17a1.9 1.9 0 0 1-2.1 1.9A16.8 16.8 0 0 1 5.1 5.3 1.9 1.9 0 0 1 7 3.2Z"/>
+      </g>
+    </symbol>
+
+    <symbol id="ls-ui-map" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 4.2 3.4 6.4v13.4L9 17.6l6 2.2 5.6-2.2V4.2L15 6.4Z"/>
+        <path d="M9 4.2v13.4M15 6.4v13.4"/>
+      </g>
+    </symbol>
+
+    <symbol id="ls-ui-list" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 6.4h11M9 12h11M9 17.6h11"/>
+        <path d="M4.4 6.4h.01M4.4 12h.01M4.4 17.6h.01"/>
+      </g>
+    </symbol>
+
+    <symbol id="ls-ui-mail" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <rect x="3" y="5" width="18" height="14" rx="2.4"/>
+        <path d="m3.8 7 8.2 5.8L20.2 7"/>
+      </g>
+    </symbol>
+
+    <symbol id="ls-ui-send" viewBox="0 0 24 24">
+      <g fill="none" stroke="currentColor" stroke-width="1.7"
+         stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 3.4 10.4 14"/>
+        <path d="M21 3.4 14.3 21l-3.9-7.7L2.8 9.4Z"/>
+      </g>
+    </symbol>
+
+  </defs>
+</svg>

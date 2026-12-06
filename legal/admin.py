@@ -18,7 +18,8 @@ class LegalOrgAdmin(admin.ModelAdmin):
     inlines             = [LegalServiceInline]
     fieldsets = (
         (None,              {"fields": ("place_category", "name", "name_en", "slug", "is_active", "sort_order")}),
-        ("Контакты",        {"fields": ("address", "phone", "working_hours", "map_url")}),
+        ("Контакты",        {"fields": ("address", "phone", "working_hours", "map_url",
+                                         "instagram_url")}),
         ("Описание и медиа",{"fields": ("description", "description_en", "logo")}),
         ("Telegram",        {"fields": ("tg_chat_id", "tg_thread_id"),
                              "description": "Заявки будут дублироваться в указанный чат"}),

@@ -102,5 +102,6 @@ class PageViewMiddleware(MiddlewareMixin):
             except Exception:
                 pass
 
-        threading.Thread(target=_save, daemon=True).start()
+        from core.background import run_in_background
+        run_in_background(_save)
         return response

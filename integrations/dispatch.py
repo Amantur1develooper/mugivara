@@ -34,4 +34,5 @@ def send_now(task, *args, **kwargs):
             # иначе на сервере копятся висящие подключения.
             connections.close_all()
 
-    threading.Thread(target=runner, daemon=True).start()
+    from core.background import run_in_background
+    run_in_background(runner)

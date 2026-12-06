@@ -52,9 +52,21 @@
     background: linear-gradient(135deg, #EFF6FF, #DBEAFE);
     overflow: hidden; display: flex; align-items: center; justify-content: center;
   }
-  .lc-photo img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.4s; }
+  /* contain, а не cover: в поле «Логотип» лежит знак, а не снимок, и
+     кадрировать его нельзя — у квадратного логотипа срезало низ. */
+  .lc-photo img {
+    width: 100%; height: 100%; object-fit: contain; padding: 16px;
+    transition: transform 0.4s;
+  }
   .lc:hover .lc-photo img { transform: scale(1.05); }
-  .lc-photo-placeholder { font-size: 64px; }
+  /* Логотипа нет — рисуем весы золотом по тёмно-синему, как на
+     странице организации и как в сгенерированном логотипе. */
+  .lg-hero-ico {
+    display: inline-block; width: .82em; height: .82em;
+    vertical-align: -.02em; margin-right: .14em; color: currentColor;
+  }
+  .lc-photo-mark { background: linear-gradient(150deg, #13213A, #223E6B); }
+  .lc-photo-mark svg { width: 88px; height: 88px; color: #E8C77E; }
 
   .lc-body { padding: 20px; flex: 1; display: flex; flex-direction: column; gap: 10px; }
   .lc-name {
@@ -63,7 +75,15 @@
   }
   .lc-meta { display: flex; flex-direction: column; gap: 6px; }
   .lc-row { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--text2); }
-  .lc-row-icon { flex-shrink: 0; font-size: 14px; margin-top: 1px; }
+  .lc-row-icon {
+    width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px;
+    color: #2563EB; opacity: .8;
+  }
+  /* display:inline-block обязателен: в base.html лежит сброс Tailwind
+     с svg{display:block}, и без этого значок уезжает на свою строку. */
+  .lc-inline-ico {
+    display: inline-block; width: 14px; height: 14px; vertical-align: -3px;
+  }
 
   .lc-services-count {
     display: inline-flex; align-items: center; gap: 6px;
@@ -96,12 +116,13 @@
 {% endblock %}
 
 {% block content %}
+{% include "legal/_legal_icons.html" %}
 <div class="lg-page">
 
   <div class="lg-hero">
     <a href="/" class="lg-back">← {% trans "Главная" %}</a>
     <div class="lg-hero-eyebrow">WEBORDO · {% trans "ЮРИДИЧЕСКИЕ УСЛУГИ" %}</div>
-    <div class="lg-hero-title">⚖️ {% trans "Юр. организации" %}</div>
+    <div class="lg-hero-title"><svg class="lg-hero-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-scales"/></svg>{% trans "Юр. организации" %}</div>
     <div class="lg-hero-sub">{% trans "Найдите юриста, узнайте стоимость услуг и обратитесь за помощью прямо сейчас" %}</div>
   </div>
 
@@ -109,11 +130,11 @@
   <div class="lg-grid">
     {% for org in orgs %}
     <div class="lc">
-      <div class="lc-photo">
+      <div class="lc-photo{% if not org.logo %} lc-photo-mark{% endif %}">
         {% if org.logo %}
           <img src="{{ org.logo.url }}" alt="{% t org 'name' %}" loading="lazy" decoding="async">
         {% else %}
-          <div class="lc-photo-placeholder">⚖️</div>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-scales"/></svg>
         {% endif %}
       </div>
 
@@ -123,25 +144,25 @@
         <div class="lc-meta">
           {% if org.address %}
           <div class="lc-row">
-            <span class="lc-row-icon">📍</span>
+            <svg class="lc-row-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-pin"/></svg>
             <span>{{ org.address }}</span>
           </div>
           {% endif %}
           {% if org.working_hours %}
           <div class="lc-row">
-            <span class="lc-row-icon">🕐</span>
+            <svg class="lc-row-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-clock"/></svg>
             <span>{{ org.working_hours }}</span>
           </div>
           {% endif %}
           {% if org.phone %}
           <div class="lc-row">
-            <span class="lc-row-icon">📞</span>
+            <svg class="lc-row-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-phone"/></svg>
             <span>{{ org.phone }}</span>
           </div>
           {% endif %}
           {% if org.map_url %}
           <div class="lc-row">
-            <span class="lc-row-icon">🗺</span>
+            <svg class="lc-row-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-map"/></svg>
             <a href="{{ org.map_url }}" target="_blank" rel="noopener" style="color:#2563EB;text-decoration:none;">{% trans "Открыть на карте" %}</a>
           </div>
           {% endif %}
@@ -150,14 +171,14 @@
         {% with cnt=org.services.count %}
         {% if cnt %}
         <div>
-          <span class="lc-services-count">📋 {% blocktrans count n=cnt %}{{ n }} услуга{% plural %}{{ n }} услуг{% endblocktrans %}</span>
+          <span class="lc-services-count"><svg class="lc-inline-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-ui-list"/></svg> {% blocktrans count n=cnt %}{{ n }} услуга{% plural %}{{ n }} услуг{% endblocktrans %}</span>
         </div>
         {% endif %}
         {% endwith %}
 
         <div class="lc-footer">
           <a href="{% url 'legal:legal_detail' org.slug %}" class="lc-detail-btn">
-            ⚖️ {% trans "Смотреть услуги" %}
+            <svg class="lc-inline-ico" viewBox="0 0 24 24" aria-hidden="true"><use href="#ls-scales"/></svg> {% trans "Смотреть услуги" %}
           </a>
         </div>
       </div>
@@ -167,7 +188,8 @@
 
   {% else %}
   <div class="lg-empty">
-    <div style="font-size:56px;margin-bottom:16px">⚖️</div>
+    <svg viewBox="0 0 24 24" aria-hidden="true"
+         style="width:56px;height:56px;margin-bottom:16px;color:#94A3B8"><use href="#ls-scales"/></svg>
     <div style="font-family:'Unbounded',sans-serif;font-size:18px;font-weight:800;color:var(--text);margin-bottom:8px">{% trans "Скоро появятся" %}</div>
     <div style="font-size:14px;color:var(--muted)">{% trans "Юридические организации добавляются администратором" %}</div>
   </div>
