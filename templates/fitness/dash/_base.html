@@ -149,6 +149,33 @@
   @media (max-width: 420px) { .fc-slot { padding: 8px 9px; font-size: 12px; } }
   .fc-empty { padding: 26px 12px; text-align: center; color: var(--muted); font-size: 13px; }
 
+  /* ── Заморозка абонемента ──────────────────────────────────────────
+     Стили общие: блок показывают и в карточке клиента, и на панели
+     прохода, а панель приходит кусочком через fetch — своего <style>
+     у неё быть не должно. */
+  .frz-box {
+    margin-top: 11px; padding: 11px 12px; border-radius: 12px;
+    border: 1px solid rgba(37,99,235,.22); background: rgba(37,99,235,.05);
+  }
+  .frz-box.on { border-color: rgba(37,99,235,.5); background: rgba(37,99,235,.1); }
+  .frz-box.off { border-color: var(--border); background: transparent; }
+  .frz-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+  .frz-h b { font-weight: 800; }
+  .frz-box .ms-frz-i { width: 17px; height: 17px; flex: none; color: #2563EB; display: block; }
+  .frz-box.off .ms-frz-i { color: var(--muted); }
+  .frz-left { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .frz-s { font-size: 12px; color: var(--text2); line-height: 1.5; margin-top: 6px; }
+  .frz-note { font-size: 12px; color: var(--muted); }
+  .frz-f { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .frz-chip {
+    appearance: none; cursor: pointer; font: inherit; font-size: 12.5px;
+    font-weight: 700; padding: 7px 12px; border-radius: 100px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text2);
+  }
+  .frz-chip:hover { border-color: #2563EB; color: #2563EB; }
+  .frz-chip.on { border-color: #2563EB; background: rgba(37,99,235,.14); color: #2563EB; }
+  .frz-days { width: 78px; padding: 7px 9px; font-size: 12.5px; }
+
   @media (max-width: 560px) {
     .fc-title { font-size: 17px; }
     .fc-grid2 { grid-template-columns: 1fr; }
@@ -188,6 +215,20 @@
 {% block fc_content %}{% endblock %}
 
 <script>
+  // Готовые сроки заморозки: нажал «14 дней» — число встало в поле рядом.
+  // Слушаем документ, потому что панель прохода приходит через fetch уже
+  // после загрузки страницы. Поле остаётся обычным, так что без скрипта
+  // заморозка тоже работает — просто число вводят руками.
+  document.addEventListener('click', e => {
+    const chip = e.target.closest('.frz-chip');
+    if (!chip) return;
+    const form = chip.closest('form');
+    const input = form && form.querySelector('.frz-days');
+    if (!input) return;
+    input.value = chip.dataset.frz;
+    form.querySelectorAll('.frz-chip').forEach(c => c.classList.toggle('on', c === chip));
+  });
+
   // Любое поле со data-slots получает ряд готовых часов: нажал — время
   // подставилось. Шаг и границы задаются атрибутами, чтобы на разных
   // страницах не плодить копии скрипта.

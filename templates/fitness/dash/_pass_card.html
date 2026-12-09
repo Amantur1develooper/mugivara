@@ -11,7 +11,8 @@
     <div style="font-size:16px;font-weight:800;line-height:1.25">{{ member.full_name }}</div>
     <div style="margin-top:6px">
       {% if state == 'active' %}<span class="fc-chip ok">абонемент активен</span>
-      {% elif state == 'frozen' %}<span class="fc-chip cold">заморожен</span>
+      {% elif state == 'frozen' %}<span class="fc-chip cold">заморожен{% if frozen.freeze_until %}
+        до {{ frozen.freeze_until|date:"d.m" }}{% endif %}</span>
       {% else %}<span class="fc-chip bad">нет абонемента</span>{% endif %}
       {% if debts %}<span class="fc-chip bad">долг: {{ debts }}</span>{% endif %}
       {% if visited_today %}<span class="fc-chip">сегодня уже был</span>{% endif %}
@@ -37,15 +38,22 @@
           {% if ms.activated %}<br>действует до {{ ms.end_date|date:"d.m.Y" }}
             {% if ms.days_left >= 0 %} · {{ ms.days_left }} дн.{% else %} · срок вышел{% endif %}
           {% else %}<br>начнётся с этого прохода{% endif %}
-          {% if ms.is_frozen %}<br>⛔️ заморожен с {{ ms.freeze_start|date:"d.m.Y" }}{% endif %}
+          {% if ms.frozen_now %}<br>заморожен до {{ ms.freeze_until|date:"d.m.Y" }}{% endif %}
           {% if ms.debt_amount %}<br><span class="fc-chip bad">долг {{ ms.debt_amount|floatformat:0 }} сом</span>{% endif %}
         </div>
       </div>
     </div>
   {% else %}
     <div class="fc-empty" style="padding:14px">
-      Действующего абонемента нет. Проход запишется в долг — закрыть его
-      можно в карточке клиента.
+      {% if frozen %}
+        {% comment %}Абонемент есть, просто на паузе. «Нет абонемента» тут
+        вводило в заблуждение: кассир шёл продавать новый.{% endcomment %}
+        Абонемент заморожен до {{ frozen.freeze_until|date:"d.m.Y" }}.
+        Пропустить сейчас можно, но проход запишется в долг.
+      {% else %}
+        Действующего абонемента нет. Проход запишется в долг — закрыть его
+        можно в карточке клиента.
+      {% endif %}
     </div>
   {% endif %}
 
@@ -74,6 +82,19 @@
   {% endif %}
   <button class="fc-btn" type="submit" style="width:100%">🚪 Пропустить в зал</button>
 </form>
+
+{% comment %}
+  Заморозка здесь же, на панели прохода. Кассир стоит именно на этом
+  экране: «клиент уезжает на две недели» говорят ровно в ту минуту, когда
+  его карточка открыта. Раньше ради этого надо было догадаться уйти в
+  полную карточку и найти там кнопку без подписи.
+
+  why=0: объяснять, почему заморозки нет, на проходе незачем — очередь
+  стоит, а разбираться с тарифом всё равно в карточке.
+{% endcomment %}
+{% if can_money %}
+  {% include "fitness/dash/_freeze_box.html" with fz=frz back=back_url why=0 %}
+{% endif %}
 
 <a href="{% url 'fitness_dash:member_detail' club.id member.id %}"
    class="fc-btn ghost small" style="margin-top:10px;display:inline-block">

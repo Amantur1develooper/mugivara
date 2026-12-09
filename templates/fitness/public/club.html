@@ -242,6 +242,7 @@
             <div class="plan-s">
               {% if p.visits_number %}{{ p.visits_number }} посещений{% else %}без ограничения{% endif %}
               · {{ p.validity_days }} дней
+              {% if p.freeze_days_limit %}<br>заморозка до {{ p.freeze_days_limit }} дней{% endif %}
             </div>
           </div>
           <div class="plan-p">{{ p.price|floatformat:0 }} сом</div>

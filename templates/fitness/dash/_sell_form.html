@@ -15,6 +15,7 @@
               data-section="{{ p.section_id|default_if_none:'' }}">
         {{ p.name }} — {{ p.price|floatformat:0 }} сом
         {% if p.section %}· {{ p.section.name }}{% endif %}
+        {% if p.freeze_days_limit %}· заморозка {{ p.freeze_days_limit }} дн.{% endif %}
       </option>
     {% endfor %}
   </select>

@@ -222,6 +222,14 @@ class MembershipPlan(TimeStampedModel):
     visits_number = models.PositiveIntegerField("Количество посещений", default=12,
                                                 help_text="0 — без ограничения по числу посещений")
     validity_days = models.PositiveIntegerField("Срок действия, дней", default=30)
+    # Заморозка — свойство самого абонемента, а не услуга «по
+    # договорённости». Клуб продаёт «месяц с правом заморозки на 14 дней»,
+    # и это число должно лежать у тарифа: иначе каждый кассир решает его
+    # сам, а клиент потом спорит на ресепшене.
+    freeze_days_limit = models.PositiveIntegerField(
+        "Дней заморозки", default=0,
+        help_text="Сколько всего дней клиент может заморозить этот абонемент. "
+                  "0 — заморозка не предусмотрена")
     price         = models.DecimalField("Цена (сом)", max_digits=10, decimal_places=0, default=0)
     description   = models.TextField("Описание", blank=True, default="")
     is_active     = models.BooleanField("Активен", default=True)
@@ -369,9 +377,16 @@ class Membership(TimeStampedModel):
     discount_note = models.CharField("Название скидки", max_length=100,
                                      blank=True, default="")
 
+    # Заморозка. is_frozen — флаг в базе, но судить по нему одному нельзя:
+    # он остаётся поднятым и после того, как срок заморозки вышел. Правду
+    # говорит frozen_now(), а флаг опускает services.thaw_expired().
     is_frozen   = models.BooleanField("Заморожен", default=False)
     freeze_start = models.DateField("Заморозка с", null=True, blank=True)
     freeze_days  = models.PositiveIntegerField("Дней заморозки", default=0)
+    freeze_until = models.DateField("Выходит из заморозки", null=True, blank=True,
+                                    help_text="Первый день, когда абонемент снова работает")
+    freeze_used_days = models.PositiveIntegerField("Дней заморозки израсходовано",
+                                                   default=0)
 
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
                                    on_delete=models.SET_NULL, related_name="+")
@@ -391,7 +406,7 @@ class Membership(TimeStampedModel):
     def is_usable(self, today=None):
         """Можно ли пройти по этому абонементу сегодня."""
         today = today or timezone.localdate()
-        if not self.is_active or self.is_frozen:
+        if not self.is_active or self.frozen_now(today):
             return False
         if self.plan.visits_number and self.remaining_visits <= 0:
             return False
@@ -416,7 +431,7 @@ class Membership(TimeStampedModel):
         (кончился срок, кончились посещения, снят).
         """
         today = today or timezone.localdate()
-        if self.is_frozen:
+        if self.frozen_now(today):
             return "frozen"
         if self.is_usable(today):
             return "active"
@@ -427,6 +442,49 @@ class Membership(TimeStampedModel):
         if not self.end_date:
             return None
         return (self.end_date - timezone.localdate()).days
+
+    # ── Заморозка ────────────────────────────────────────────────────────
+    def frozen_now(self, today=None):
+        """Заморожен ли абонемент сегодня.
+
+        Смотрим на дату выхода, а не только на флаг: заморозка на неделю
+        и должна кончиться через неделю сама. Раньше флаг оставался
+        поднятым, пока кассир не нажмёт «снять», и недельная заморозка на
+        деле получалась бессрочной.
+        """
+        if not self.is_frozen:
+            return False
+        today = today or timezone.localdate()
+        if self.freeze_until and self.freeze_until <= today:
+            return False
+        return True
+
+    @property
+    def freeze_limit(self):
+        """Сколько дней заморозки продано вместе с абонементом."""
+        return self.plan.freeze_days_limit or 0
+
+    @property
+    def freeze_left(self):
+        """Сколько дней заморозки ещё можно взять."""
+        return max(0, self.freeze_limit - (self.freeze_used_days or 0))
+
+    @property
+    def freeze_resumes_in(self):
+        """Через сколько дней выйдет из заморозки (None — не заморожен)."""
+        if not self.frozen_now() or not self.freeze_until:
+            return None
+        return max(0, (self.freeze_until - timezone.localdate()).days)
+
+    @property
+    def can_freeze(self):
+        """Можно ли предлагать кнопку «Заморозить».
+
+        Причину отказа называет services.freeze(); здесь — только о том,
+        показывать ли кнопку, чтобы кассир не жал в пустоту.
+        """
+        return bool(self.is_active and self.activated
+                    and not self.frozen_now() and self.freeze_left > 0)
 
 
 class Installment(TimeStampedModel):

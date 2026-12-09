@@ -13,6 +13,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q, Sum
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -208,6 +209,9 @@ def _home_chart(club, today, *, money=True):
 @login_required(login_url=LOGIN_URL)
 @require()
 def home(request, club, staff):
+    # Главную открывают первой за смену — заодно снимаем отлежавшие
+    # заморозки, чтобы напоминания и счётчики считались по свежим данным.
+    services.thaw_expired(club)
     today = timezone.localdate()
     month_start = today.replace(day=1)
 
@@ -352,15 +356,29 @@ def member_pass_card(request, club, staff, member_id):
     """
     member = get_object_or_404(Member, id=member_id, club=club)
     today = timezone.localdate()
+    # Отлежавшие своё заморозки снимаем до того, как показать карточку:
+    # иначе кассир видит «заморожен» у того, кто уже вышел.
+    services.thaw_expired(club, today)
     ms = member.active_membership()
-    frozen = Membership.objects.filter(member=member, is_active=True,
-                                       is_frozen=True).first()
+    frozen = (Membership.objects.filter(member=member, is_active=True, is_frozen=True)
+              .select_related("plan").first())
 
     state = "none"
     if ms and ms.is_usable(today):
         state = "active"
     elif frozen:
         state = "frozen"
+
+    # Что можно заморозить прямо отсюда: замороженный — чтобы снять,
+    # иначе действующий. Если заморозки в тарифе нет, блок не показываем
+    # и не морочим голову — объяснение ждёт в полной карточке.
+    frz = frozen or (ms if ms and ms.can_freeze else None)
+
+    # Кассир вернётся на ту же страницу, с которой открыл панель.
+    back = request.META.get("HTTP_REFERER") or ""
+    if not url_has_allowed_host_and_scheme(
+            back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        back = ""
 
     # Сегодняшняя тренировка его групп: кассиру полезно сказать вслух
     # «вам в малый зал к 19:00», а не просто открыть дверь.
@@ -371,7 +389,7 @@ def member_pass_card(request, club, staff, member_id):
 
     return render(request, "fitness/dash/_pass_card.html", _ctx(
         club, staff, member=member, ms=ms, state=state, frozen=frozen,
-        today_items=today_items,
+        frz=frz, back_url=back, today_items=today_items,
         debts=member.owed_visits.filter(is_settled=False).count(),
         visited_today=member.visits.filter(visit_time__date=today, success=True).exists(),
         trainers=club.trainers.filter(is_active=True),
@@ -423,6 +441,9 @@ def _members_queryset(request, club, staff):
 @login_required(login_url=LOGIN_URL)
 @require()
 def members(request, club, staff):
+    # Заморозки с вышедшим сроком снимаем до выборки: этот список кассир
+    # открывает чаще всего, и состояние в нём должно быть свежим.
+    services.thaw_expired(club)
     rows = _members_queryset(request, club, staff)
     shown = list(rows.prefetch_related("memberships__plan")[:300])
 
@@ -430,6 +451,7 @@ def members(request, club, staff):
     # звал active_membership() на каждую строку, и список из трёхсот человек
     # делал три сотни запросов.
     today = timezone.localdate()
+
     owed = {}
     for d in OwedVisit.objects.filter(member__in=shown, is_settled=False):
         owed[d.member_id] = owed.get(d.member_id, 0) + 1
@@ -487,8 +509,15 @@ def _week_plan(group_links):
 @login_required(login_url=LOGIN_URL)
 @require()
 def member_detail(request, club, staff, member_id):
+    services.thaw_expired(club)
     member = get_object_or_404(Member.objects.prefetch_related(
         "memberships__plan", "memberships__trainer"), id=member_id, club=club)
+    # Замороженный абонемент не попадает в active_membership(): по нему
+    # не пускают. Но на первом экране карточки он нужнее всего — иначе
+    # там написано «действующего абонемента нет», и про паузу никто не
+    # догадывается.
+    frozen_ms = next((m for m in member.memberships.all()
+                      if m.is_active and m.frozen_now()), None)
     group_links = list(member.group_links.filter(is_active=True)
                        .select_related("group", "group__section", "group__trainer")
                        .prefetch_related("group__slots__trainer"))
@@ -516,6 +545,7 @@ def member_detail(request, club, staff, member_id):
                 sections=club.sections.filter(is_active=True),
                 discounts=club.discounts.filter(is_active=True),
                 trainers=club.trainers.filter(is_active=True),
+                frozen_ms=frozen_ms,
                 active=member.active_membership())
     if can_see_money(staff):
         data["payments"] = member.payments.order_by("-id")[:30]
@@ -723,11 +753,16 @@ def membership_action(request, club, staff, membership_id):
                 else " Долг закрыт полностью.")
         messages.success(request, f"{ms.member.full_name}: принято {paid:.0f} сом.{tail}")
     elif action == "freeze":
-        services.freeze(ms, request.POST.get("days") or 7, actor=request.user)
-        messages.success(request, "Абонемент заморожен")
+        ok, msg = services.freeze(ms, request.POST.get("days") or 7,
+                                  actor=request.user)
+        # Отказ — не ошибка кассира: причина всегда называется словами,
+        # иначе за стойкой гадают, нажалось или нет.
+        (messages.success if ok else messages.warning)(
+            request, f"{ms.member.full_name}: {msg}")
     elif action == "unfreeze":
-        services.unfreeze(ms, actor=request.user)
-        messages.success(request, "Заморозка снята")
+        ok, msg = services.unfreeze(ms, actor=request.user)
+        (messages.success if ok else messages.info)(
+            request, f"{ms.member.full_name}: {msg}")
     elif action == "activate":
         if ms.activate():
             messages.success(request, f"Активирован до {ms.end_date:%d.%m.%Y}")
@@ -780,10 +815,14 @@ def membership_action(request, club, staff, membership_id):
         ms.is_active = False
         ms.save(update_fields=["is_active", "updated_at"])
         messages.success(request, "Абонемент закрыт")
-    # Долг принимают и из общего списка долгов — возвращаем туда, откуда
-    # пришли, иначе кассир после каждого платежа ищет список заново.
-    if request.POST.get("back"):
-        return redirect(request.POST["back"])
+    # Долг принимают из списка долгов, а заморозку ставят из панели
+    # прохода — возвращаем туда, откуда пришли, иначе кассир после
+    # каждого действия ищет своё место заново. Адрес проверяем: это
+    # пришло из формы, и уводить с сайта по чужой ссылке незачем.
+    back = request.POST.get("back")
+    if back and url_has_allowed_host_and_scheme(
+            back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return redirect(back)
     return redirect("fitness_dash:member_detail", club_id=club.id, member_id=ms.member_id)
 
 
@@ -1649,9 +1688,12 @@ def setup(request, club, staff):
                 # Направление тарифа: отсюда оно попадёт в проданный
                 # абонемент, а дальше решит, с какого списывать посещение.
                 section=club.sections.filter(id=raw_sec or 0).first(),
+                freeze_days_limit=_int(request.POST.get("p_freeze")),
                 price=_money(request.POST.get("p_price"), "0"))
             tail = (f" — направление «{plan.section.name}»" if plan.section
                     else " — без направления, подойдёт к любой группе")
+            tail += (f", заморозка до {plan.freeze_days_limit} дн."
+                     if plan.freeze_days_limit else ", без заморозки")
             messages.success(request, f"Абонемент добавлен{tail}")
         elif what == "plan_edit":
             plan = MembershipPlan.objects.filter(
@@ -1661,6 +1703,7 @@ def setup(request, club, staff):
                 plan.name = (request.POST.get("p_name") or plan.name).strip()[:150]
                 plan.visits_number = _int(request.POST.get("p_visits"))
                 plan.validity_days = max(1, _int(request.POST.get("p_days"), 30))
+                plan.freeze_days_limit = _int(request.POST.get("p_freeze"))
                 plan.price = _money(request.POST.get("p_price"), "0")
                 plan.description = (request.POST.get("p_desc") or "").strip()
                 plan.section = club.sections.filter(

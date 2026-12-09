@@ -185,6 +185,8 @@
             <div class="fc-row-sub">
               {% if p.visits_number %}{{ p.visits_number }} посещений{% else %}без ограничения{% endif %}
               · {{ p.validity_days }} дней
+              · {% if p.freeze_days_limit %}заморозка до {{ p.freeze_days_limit }} дн.
+                {% else %}без заморозки{% endif %}
             </div>
           </div>
           <div class="fc-row-right">{{ p.price|floatformat:0 }} сом</div>
@@ -206,6 +208,9 @@
             <div><label class="fc-label">Цена</label>
               <input class="fc-input" name="p_price" inputmode="numeric"
                      value="{{ p.price|floatformat:0 }}"></div>
+            <div><label class="fc-label">Заморозка, дней</label>
+              <input class="fc-input" name="p_freeze" type="number" min="0"
+                     value="{{ p.freeze_days_limit }}"></div>
             {% if sections %}
             <div><label class="fc-label">Направление</label>
               <select class="fc-input" name="p_section">
@@ -232,6 +237,11 @@
                     data-del-plan="{{ p.name }}" data-sold="{{ p.sold }}">Удалить</button>
           </div>
           <div class="fc-sub" style="margin-top:6px">
+            Заморозка — сколько всего дней клиент может приостановить этот
+            абонемент. 0 — заморозка не предусмотрена, и кнопки в карточке
+            не будет. Срок абонемента сдвигается на дни заморозки.
+          </div>
+          <div class="fc-sub" style="margin-top:6px">
             Если по виду уже продавали, он не удалится, а уйдёт из продажи —
             выручка и посещения по проданным абонементам останутся целы.
             Цена и срок меняются только для новых продаж.
@@ -253,6 +263,9 @@
         <input class="fc-input" name="p_days" type="number" value="30" min="1"></div>
       <div><label class="fc-label">Цена</label>
         <input class="fc-input" name="p_price" inputmode="numeric" placeholder="2500"></div>
+      <div><label class="fc-label">Заморозка, дней</label>
+        <input class="fc-input" name="p_freeze" type="number" min="0" value="0"
+               placeholder="14"></div>
       {% if sections %}
       <div><label class="fc-label">Направление</label>
         <select class="fc-input" name="p_section">
@@ -271,8 +284,10 @@
       человека нет абонемента нужного направления.
     </div>
     {% endif %}
-    <div class="fc-sub" style="margin-top:8px">
+    <div class="fc-sub" style="margin-top:8px;line-height:1.5">
       0 посещений — безлимит: ограничивает только срок.
+      Заморозка — сколько дней клиент сможет приостановить абонемент;
+      0 значит, что заморозки в нём нет и кассир её не предложит.
     </div>
     <button class="fc-btn ghost" type="submit" style="margin-top:10px">+ Добавить абонемент</button>
   </form>

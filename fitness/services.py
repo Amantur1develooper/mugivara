@@ -173,6 +173,9 @@ def check_in(club, member, *, trainer=None, actor=None, section=None):
     списываем с абонемента этого направления, а не с первого попавшегося.
     """
     today = timezone.localdate()
+    # Заморозки с вышедшим сроком снимаем до того, как решать, пускать ли:
+    # иначе человек стоит у стойки, а абонемент числится замороженным.
+    thaw_expired(club, today)
     ms = member.active_membership(section=section)
 
     if ms is None:
@@ -181,8 +184,9 @@ def check_in(club, member, *, trainer=None, actor=None, section=None):
         last = member.memberships.order_by("-id").first()
         if last is None:
             reason = "Нет абонемента"
-        elif last.is_frozen:
-            reason = "Абонемент заморожен"
+        elif last.frozen_now(today):
+            reason = (f"Абонемент заморожен до {last.freeze_until:%d.%m.%Y}"
+                      if last.freeze_until else "Абонемент заморожен")
         elif last.plan.visits_number and last.remaining_visits <= 0:
             reason = "Посещения закончились"
         elif last.end_date and last.end_date < today:
@@ -253,37 +257,132 @@ def pay_debt(club, membership, amount, *, method="cash", actor=None):
     return payment
 
 
+def _plural_days(n):
+    """«1 день», «3 дня», «7 дней» — сообщения читают люди за стойкой."""
+    n = abs(int(n))
+    if n % 10 == 1 and n % 100 != 11:
+        return f"{n} день"
+    if n % 10 in (2, 3, 4) and n % 100 not in (12, 13, 14):
+        return f"{n} дня"
+    return f"{n} дней"
+
+
 @transaction.atomic
 def freeze(membership, days, *, actor=None):
-    """Замораживает абонемент: срок сдвигается на эти дни."""
-    days = max(1, int(days or 0))
+    """Замораживает абонемент. Возвращает (получилось, что сказать кассиру).
+
+    Дни заморозки — часть проданного абонемента, а не добрая воля
+    кассира: сколько их всего, решает тариф, а сколько осталось —
+    freeze_used_days. Просят больше остатка — замораживаем на остаток и
+    говорим об этом, а не отказываем молча.
+
+    Срок абонемента сразу сдвигается на все дни заморозки. Если её снимут
+    раньше, unfreeze() вернёт лишние дни обратно.
+    """
+    today = timezone.localdate()
+    if not membership.is_active:
+        return False, "Абонемент закрыт — замораживать нечего"
+    if membership.frozen_now(today):
+        return False, "Абонемент уже заморожен"
+    if not membership.activated:
+        return False, ("Абонемент ещё не начат: срок пойдёт с первого "
+                       "посещения, и замораживать пока нечего")
+
+    limit = membership.freeze_limit
+    if limit <= 0:
+        return False, (f"В тарифе «{membership.plan.name}» заморозка не "
+                       f"предусмотрена. Разрешить её можно в настройках клуба, "
+                       f"в видах абонементов")
+
+    left = membership.freeze_left
+    if left <= 0:
+        return False, (f"Дни заморозки по этому абонементу кончились: "
+                       f"израсходованы все {_plural_days(limit)}")
+
+    asked = max(1, int(days or 0))
+    days = min(asked, left)
+
     membership.is_frozen = True
-    membership.freeze_start = timezone.localdate()
+    membership.freeze_start = today
     membership.freeze_days = days
+    membership.freeze_until = today + timedelta(days=days)
     if membership.end_date:
         membership.end_date = membership.end_date + timedelta(days=days)
     membership.save(update_fields=["is_frozen", "freeze_start", "freeze_days",
-                                   "end_date", "updated_at"])
-    return membership
+                                   "freeze_until", "end_date", "updated_at"])
+
+    msg = (f"Заморожен на {_plural_days(days)}, "
+           f"выйдет {membership.freeze_until:%d.%m.%Y}")
+    if membership.end_date:
+        msg += f" · срок продлён до {membership.end_date:%d.%m.%Y}"
+    if asked > days:
+        msg += f" · просили {_plural_days(asked)}, но столько уже не осталось"
+    rest = membership.freeze_left - days
+    msg += (f" · после этого останется {_plural_days(rest)} заморозки"
+            if rest else " · это были последние дни заморозки")
+    return True, msg
 
 
 @transaction.atomic
 def unfreeze(membership, *, actor=None):
-    """Снимает заморозку. Неиспользованные дни возвращаются клубу."""
+    """Снимает заморозку досрочно. Неиспользованные дни возвращаются клубу.
+
+    Возвращает (получилось, что сказать кассиру).
+    """
     if not membership.is_frozen:
-        return membership
+        return False, "Абонемент не заморожен"
+
+    today = timezone.localdate()
+    booked = membership.freeze_days or 0
     used = 0
     if membership.freeze_start:
-        used = (timezone.localdate() - membership.freeze_start).days
-    unused = max(0, (membership.freeze_days or 0) - max(0, used))
+        used = max(0, (today - membership.freeze_start).days)
+    used = min(used, booked)
+    unused = booked - used
+
     if membership.end_date and unused:
         membership.end_date = membership.end_date - timedelta(days=unused)
+    membership.freeze_used_days = (membership.freeze_used_days or 0) + used
     membership.is_frozen = False
     membership.freeze_days = 0
     membership.freeze_start = None
+    membership.freeze_until = None
     membership.save(update_fields=["is_frozen", "freeze_days", "freeze_start",
+                                   "freeze_until", "freeze_used_days",
                                    "end_date", "updated_at"])
-    return membership
+
+    msg = f"Заморозка снята, израсходовано {_plural_days(used)}"
+    if unused:
+        msg += f" · {_plural_days(unused)} вернулись в запас"
+    if membership.end_date:
+        msg += f" · действует до {membership.end_date:%d.%m.%Y}"
+    rest = membership.freeze_left
+    msg += (f" · осталось заморозки {_plural_days(rest)}"
+            if rest else " · заморозка по этому абонементу исчерпана")
+    return True, msg
+
+
+def thaw_expired(club=None, today=None):
+    """Снимает заморозку у тех, у кого её срок уже вышел.
+
+    Без этого недельная заморозка превращалась в бессрочную: флаг стоял,
+    пока кассир не вспомнит про него и не нажмёт «снять». Читать это не
+    мешало — frozen_now() смотрит на дату, — но счётчик израсходованных
+    дней не двигался, и лимит тарифа можно было обойти.
+
+    Один UPDATE на всех: вызывается на проходе и на главной кабинета,
+    поэтому построчно ходить в базу нельзя. Срок абонемента не трогаем —
+    дни заморозки прибавили к нему ещё при заморозке.
+    """
+    today = today or timezone.localdate()
+    qs = Membership.objects.filter(is_frozen=True, freeze_until__lte=today)
+    if club is not None:
+        qs = qs.filter(member__club=club)
+    return qs.update(
+        freeze_used_days=F("freeze_used_days") + F("freeze_days"),
+        is_frozen=False, freeze_days=0, freeze_start=None, freeze_until=None,
+        updated_at=timezone.now(),
+    )
 
 
 @transaction.atomic

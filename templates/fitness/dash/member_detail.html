@@ -270,7 +270,23 @@
     <section class="mc-pane" data-pane="now">
       <div class="fc-card">
         <div class="fc-card-t">Сейчас</div>
-        {% if active %}
+        {% if frozen_ms and not active %}
+          {% comment %}
+            Замороженный абонемент здесь обязателен. Он не «действующий»,
+            и раньше первый экран говорил «действующего абонемента нет» —
+            кассир так и не узнавал, что человек просто на паузе.
+          {% endcomment %}
+          <div class="fc-row" style="grid-template-columns:1fr">
+            <div class="fc-row-main">
+              <div class="fc-row-name">{{ frozen_ms.plan.name }}</div>
+              <div class="fc-row-sub">
+                {% if frozen_ms.plan.visits_number %}осталось {{ frozen_ms.remaining_visits }} из {{ frozen_ms.plan.visits_number }}
+                {% else %}без ограничения по посещениям{% endif %}
+                · до {{ frozen_ms.end_date|date:"d.m.Y" }}
+              </div>
+            </div>
+          </div>
+        {% elif active %}
           <div class="fc-row" style="grid-template-columns:1fr">
             <div class="fc-row-main">
               <div class="fc-row-name">{{ active.plan.name }}</div>
@@ -285,6 +301,16 @@
           </div>
         {% else %}
           <div class="fc-empty">Действующего абонемента нет</div>
+        {% endif %}
+
+        {% comment %}
+          Заморозка на первом экране: «уезжаю на две недели» говорят сразу,
+          и кассиру не надо знать, что для этого есть отдельная вкладка.
+          Объяснений, почему нельзя, тут не даём — для них есть вкладка
+          «Абонементы», а здесь это был бы шум.
+        {% endcomment %}
+        {% if can_money %}
+          {% include "fitness/dash/_freeze_box.html" with fz=frozen_ms|default:active back=request.get_full_path why=0 %}
         {% endif %}
       </div>
 
@@ -334,9 +360,11 @@
                 </div>
               </div>
               {% endif %}
-              {% if ms.is_frozen %}
+              {% if ms.freeze_limit %}
                 <div class="ms-line"><b>Заморозка</b>
-                  <span>с {{ ms.freeze_start|date:"d.m.Y" }}, {{ ms.freeze_days }} дн.</span></div>
+                  <span>{% if ms.frozen_now %}с {{ ms.freeze_start|date:"d.m.Y" }},
+                      выйдет {{ ms.freeze_until|date:"d.m.Y" }}
+                    {% else %}израсходовано {{ ms.freeze_used_days }} из {{ ms.freeze_limit }} дн.{% endif %}</span></div>
               {% endif %}
               {% if ms.trainer %}
                 <div class="ms-line"><b>Тренер</b><span>{{ ms.trainer.name }}</span></div>{% endif %}
@@ -380,17 +408,20 @@
                 {% if not ms.activated %}
                   <button class="fc-btn small ghost" name="action" value="activate">Начать сегодня</button>
                 {% endif %}
-                {% if ms.is_frozen %}
-                  <button class="fc-btn small ghost" name="action" value="unfreeze">Снять заморозку</button>
-                {% else %}
-                  <input class="fc-input" name="days" value="7" inputmode="numeric"
-                         style="width:70px;padding:7px 9px;font-size:12.5px">
-                  <button class="fc-btn small ghost" name="action" value="freeze">Заморозить</button>
-                {% endif %}
                 {% if is_admin %}
                   <button class="fc-btn small ghost" name="action" value="close">Закрыть</button>
                 {% endif %}
               </form>
+              {% endif %}
+
+              {% comment %}
+                Заморозка — свой подписанный блок, а не кнопка в общем
+                ряду: раньше она пряталась между «Принять долг» и
+                «Закрыть», рядом с полем без подписи, и на ресепшене её
+                просто не находили.
+              {% endcomment %}
+              {% if can_money %}
+                {% include "fitness/dash/_freeze_box.html" with fz=ms back=request.get_full_path why=1 %}
               {% endif %}
 
               {% if can_money %}

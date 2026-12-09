@@ -56,7 +56,8 @@
           <div class="fc-row-sub">
             {% if not m.is_active %}<span class="fc-chip">скрыт</span>{% endif %}
             {% if m.state == 'active' %}<span class="fc-chip ok">абонемент активен</span>
-            {% elif m.state == 'frozen' %}<span class="fc-chip cold">заморожен</span>
+            {% elif m.state == 'frozen' %}<span class="fc-chip cold">заморожен{% if m.ms.freeze_until %}
+              до {{ m.ms.freeze_until|date:"d.m" }}{% endif %}</span>
             {% else %}<span class="fc-chip bad">нет абонемента</span>{% endif %}
             {% if m.owed %}<span class="fc-chip bad">долг: {{ m.owed }}</span>{% endif %}
             <br>

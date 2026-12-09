@@ -1,0 +1,94 @@
+{% comment %}
+  Заморозка абонемента — один блок на все места, где она нужна: первый
+  экран карточки клиента, вкладка «Абонементы» и панель прохода. Три
+  копии одного и того же разъехались бы на первой правке.
+
+  Ждёт в контексте:
+    fz   — абонемент (Membership), с которым работаем;
+    back — куда вернуть кассира после нажатия (необязательно);
+    why  — показывать ли объяснение, когда заморозить нельзя. На первом
+           экране оно ни к чему, а во вкладке «Абонементы» нужно: пустое
+           место там читают как «кнопку спрятали».
+
+  Подключать так:
+    {% include "fitness/dash/_freeze_box.html" with fz=ms back=request.get_full_path why=1 %}
+{% endcomment %}
+{% if fz.is_active %}
+{% if fz.frozen_now %}
+  <div class="frz-box on">
+    <div class="frz-h">
+      {% include "fitness/dash/_snow.html" %}
+      <b>Заморожен до {{ fz.freeze_until|date:"d.m.Y" }}</b>
+    </div>
+    <div class="frz-s">
+      {% if fz.freeze_resumes_in %}Осталось {{ fz.freeze_resumes_in }} дн.
+      {% else %}Выходит сегодня.{% endif %}
+      До этого в зал не пускаем. Абонемент разморозится сам — снимать
+      вручную не нужно.
+      {% if fz.end_date %}Срок продлён до {{ fz.end_date|date:"d.m.Y" }}.{% endif %}
+    </div>
+    <form method="post" action="{% url 'fitness_dash:membership_action' club.id fz.id %}"
+          class="frz-f">
+      {% csrf_token %}
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      <button class="fc-btn small ghost" name="action" value="unfreeze">Разморозить сейчас</button>
+      <span class="frz-note">неиспользованные дни вернутся в запас</span>
+    </form>
+  </div>
+
+{% elif fz.can_freeze %}
+  <div class="frz-box">
+    <div class="frz-h">
+      {% include "fitness/dash/_snow.html" %}
+      <b>Заморозить абонемент</b>
+      <span class="frz-left">осталось {{ fz.freeze_left }} из {{ fz.freeze_limit }} дн.</span>
+    </div>
+    <form method="post" action="{% url 'fitness_dash:membership_action' club.id fz.id %}"
+          class="frz-f">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="freeze">
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+      {% if fz.freeze_left >= 7 %}
+        <button type="button" class="frz-chip" data-frz="7">7 дней</button>{% endif %}
+      {% if fz.freeze_left >= 14 %}
+        <button type="button" class="frz-chip" data-frz="14">14 дней</button>{% endif %}
+      {% if fz.freeze_left >= 30 %}
+        <button type="button" class="frz-chip" data-frz="30">30 дней</button>{% endif %}
+      {% if fz.freeze_left != 7 and fz.freeze_left != 14 and fz.freeze_left != 30 %}
+        <button type="button" class="frz-chip"
+                data-frz="{{ fz.freeze_left }}">всё: {{ fz.freeze_left }}</button>{% endif %}
+      <input class="fc-input frz-days" name="days" type="number" min="1"
+             max="{{ fz.freeze_left }}" aria-label="Дней заморозки"
+             value="{% if fz.freeze_left < 7 %}{{ fz.freeze_left }}{% else %}7{% endif %}">
+      <button class="fc-btn small">Заморозить</button>
+    </form>
+    <div class="frz-s">
+      Клиент не ходит, а срок абонемента сдвигается вперёд на столько же
+      дней. Снять можно в любой день — лишние дни вернутся.
+    </div>
+  </div>
+
+{% elif why %}
+  {# Заморозить нельзя — говорим почему, иначе ищут пропавшую кнопку. #}
+  <div class="frz-box off">
+    <div class="frz-h">
+      {% include "fitness/dash/_snow.html" %}
+      <b>{% if not fz.freeze_limit %}Заморозка не предусмотрена
+         {% elif not fz.freeze_left %}Дни заморозки кончились
+         {% else %}Заморозка — {{ fz.freeze_left }} дн.{% endif %}</b>
+    </div>
+    <div class="frz-s">
+      {% if not fz.freeze_limit %}
+        В тарифе «{{ fz.plan.name }}» дней заморозки нет.
+        {% if is_admin %}Добавить их можно в настройках клуба, в видах
+          абонементов.{% else %}Их задаёт администратор в настройках клуба.{% endif %}
+      {% elif not fz.freeze_left %}
+        Израсходованы все {{ fz.freeze_limit }} дн., которые даёт этот абонемент.
+      {% else %}
+        Абонемент ещё не начат: срок пойдёт с первого посещения, пока
+        замораживать нечего.
+      {% endif %}
+    </div>
+  </div>
+{% endif %}
+{% endif %}
