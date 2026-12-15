@@ -24,6 +24,7 @@ from . import tg as shop_tg
 from .print_jobs import create_order_print_job
 from . import constructor_utils
 from .pricing import PromoResolver
+from . import access
 
 LOGIN_URL = "dashboard:login"
 
@@ -40,17 +41,23 @@ def _fmt(value):
 
 def _user_stores(user):
     # Как и у ресторанов: суперадмин видит в кабинете все магазины,
-    # иначе магазин без владельца недоступен никому.
+    # иначе магазин без владельца недоступен никому. Отключённые записи
+    # (is_active=False) доступа не дают — иначе «выключить сотрудника»
+    # ничего бы не значило.
     if user.is_superuser:
         return Store.objects.all()
-    ids = StoreMembership.objects.filter(user=user).values_list("store_id", flat=True)
+    ids = (StoreMembership.objects.filter(user=user, is_active=True)
+           .values_list("store_id", flat=True))
     return Store.objects.filter(id__in=ids)
 
 
-def _has_store_access(user, store):
-    if user.is_superuser:
-        return True
-    return StoreMembership.objects.filter(user=user, store=store).exists()
+def _has_store_access(user, store, perm=None):
+    """Пускать ли человека в магазин — и в этот раздел кабинета.
+
+    perm=None значит «достаточно любого доступа», как проверяли всегда.
+    Имя раздела из shops.access.PERMS сужает проверку.
+    """
+    return access.has_perm(user, getattr(store, "id", store), perm)
 
 
 def _tg_id(raw):
@@ -65,8 +72,14 @@ def _tg_id(raw):
         return None
 
 
-def _has_branch_access(user, branch):
-    return _has_store_access(user, branch.store)
+def _has_branch_access(user, branch, perm=None):
+    """Пускать ли человека в эту точку — и в этот раздел.
+
+    Главное отличие от прежней версии: кассир, которому выдали доступ к
+    одной точке, во вторую больше не попадёт. Раньше проверка смотрела
+    только на магазин, и ссылка на чужой филиал открывалась у всех.
+    """
+    return access.branch_allowed(user, branch, perm)
 
 
 def _dec(val, default="0"):
@@ -90,6 +103,10 @@ def shop_home(request):
     data = []
     for store in stores:
         branches_qs = store.branches.filter(is_active=True).order_by("name_ru")
+        # Кассиру, которого пустили на одну точку, остальные точки магазина
+        # в списке не показываем: иначе он видит и чужую выручку в плитках,
+        # и ссылки, по которым его всё равно не пустят.
+        branches_qs = access.filter_branches(request.user, branches_qs, store.id)
         branches_qs = branches_qs.annotate(
             total_products=_Count("stocks", distinct=True),
             out_of_stock=_Count("stocks", filter=_Q(stocks__qty=0), distinct=True),
@@ -101,9 +118,16 @@ def shop_home(request):
         )
         branches = list(branches_qs)
         new_orders = StoreOrder.objects.filter(
-            branch__store=store, status=StoreOrder.Status.NEW
+            branch__in=branches, status=StoreOrder.Status.NEW
         ).count()
-        data.append({"store": store, "branches": branches, "new_orders": new_orders})
+        data.append({
+            "store": store,
+            "branches": branches,
+            "new_orders": new_orders,
+            # Кнопка «Сотрудники» — только владельцу: остальным её незачем
+            # видеть, а нажать они всё равно не смогут.
+            "can_staff": access.is_owner(request.user, store.id),
+        })
 
     return render(request, "dashboard/shops/home.html", {"data": data})
 
@@ -113,7 +137,7 @@ def shop_home(request):
 @login_required(login_url=LOGIN_URL)
 def shop_store_edit(request, store_id):
     store = get_object_or_404(Store, id=store_id)
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="settings"):
         return redirect("dashboard:shop_home")
 
     if request.method == "POST":
@@ -139,7 +163,7 @@ def shop_store_edit(request, store_id):
 @login_required(login_url=LOGIN_URL)
 def shop_branch_edit(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="settings"):
         return redirect("dashboard:shop_home")
 
     if request.method == "POST":
@@ -200,7 +224,7 @@ def shop_branch_edit(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_branch_toggle(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="settings"):
         return redirect("dashboard:shop_home")
     branch.is_active = not branch.is_active
     branch.save(update_fields=["is_active"])
@@ -247,7 +271,7 @@ def _stock_totals(stocks):
 @login_required(login_url=LOGIN_URL)
 def shop_product_list(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return redirect("dashboard:shop_home")
 
     stocks = list(
@@ -310,7 +334,7 @@ def shop_stock_export(request, branch_id):
     from openpyxl.utils import get_column_letter
 
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return redirect("dashboard:shop_home")
 
     stocks = list(
@@ -435,7 +459,7 @@ def shop_product_photo_rotate(request, stock_id):
     from django.core.files.base import ContentFile
 
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
 
     product = stock.product
@@ -476,7 +500,7 @@ def shop_price_tags(request, branch_id):
     from .pricetags import DEFAULT_LAYOUT, LAYOUTS, build_pdf
 
     branch = get_object_or_404(StoreBranch.objects.select_related("store"), id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return redirect("dashboard:shop_home")
 
     stocks = (StoreStock.objects
@@ -525,7 +549,7 @@ def shop_stop_list(request, branch_id):
     """Быстрый список товаров филиала с переключателем «стоп» — временно
     не продавать, не трогая остаток на складе."""
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return redirect("dashboard:shop_home")
 
     stocks = (
@@ -550,7 +574,7 @@ def shop_stop_list(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_stop_toggle(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     stock.is_stopped = not stock.is_stopped
     stock.save(update_fields=["is_stopped"])
@@ -561,7 +585,7 @@ def shop_stop_toggle(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_stock_update(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     try:
         qty = Decimal(request.POST.get("qty", ""))
@@ -578,7 +602,7 @@ def shop_stock_update(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_price_update(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     try:
         price = Decimal(request.POST.get("price", ""))
@@ -595,7 +619,7 @@ def shop_price_update(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_cost_price_update(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="stock"):
         return JsonResponse({"ok": False}, status=403)
     try:
         cost_price = Decimal(request.POST.get("cost_price", ""))
@@ -620,7 +644,7 @@ def shop_cost_price_update(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_product_add(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
 
     name_ru = request.POST.get("name_ru", "").strip()
@@ -680,7 +704,7 @@ def shop_product_add(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_product_edit(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
 
     product = stock.product
@@ -732,7 +756,7 @@ def shop_product_edit(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_product_delete(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     try:
         stock.product.delete()
@@ -745,7 +769,7 @@ def shop_product_delete(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_product_toggle(request, stock_id):
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     p = stock.product
     p.is_active = not p.is_active
@@ -759,7 +783,7 @@ def shop_product_sell_toggle(request, stock_id):
     """Вкл/выкл «продаётся отдельно» — выключенный товар пропадает из витрины
     и обычной сетки кассы, но остаётся доступен как ингредиент в «Собери сам»."""
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     p = stock.product
     p.sell_direct = not p.sell_direct
@@ -773,7 +797,7 @@ def shop_product_preorder_toggle(request, stock_id):
     """Вкл/выкл «продавать без остатка» — товар остаётся доступен для покупки
     (на сайте и в кассе), даже если остаток на складе филиала равен нулю."""
     stock = get_object_or_404(StoreStock, id=stock_id)
-    if not _has_branch_access(request.user, stock.branch):
+    if not _has_branch_access(request.user, stock.branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     p = stock.product
     p.sell_out_of_stock = not p.sell_out_of_stock
@@ -793,7 +817,7 @@ def _get_or_create_warehouse(store):
 @login_required(login_url=LOGIN_URL)
 def shop_warehouse(request, store_id):
     store = get_object_or_404(Store, id=store_id)
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="stock"):
         return redirect("dashboard:shop_home")
 
     warehouse = _get_or_create_warehouse(store)
@@ -844,7 +868,7 @@ def shop_warehouse(request, store_id):
 @login_required(login_url=LOGIN_URL)
 def shop_warehouse_stock_update(request, wstock_id):
     wstock = get_object_or_404(WarehouseStock, id=wstock_id)
-    if not _has_store_access(request.user, wstock.warehouse.store):
+    if not _has_store_access(request.user, wstock.warehouse.store, perm="stock"):
         return JsonResponse({"ok": False}, status=403)
     try:
         qty = Decimal(request.POST.get("qty", ""))
@@ -861,7 +885,7 @@ def shop_warehouse_stock_update(request, wstock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_warehouse_cost_update(request, wstock_id):
     wstock = get_object_or_404(WarehouseStock, id=wstock_id)
-    if not _has_store_access(request.user, wstock.warehouse.store):
+    if not _has_store_access(request.user, wstock.warehouse.store, perm="stock"):
         return JsonResponse({"ok": False}, status=403)
     try:
         cost_price = Decimal(request.POST.get("cost_price", ""))
@@ -886,7 +910,7 @@ def shop_warehouse_transfer(request, wstock_id):
     """Переместить количество со склада в остаток филиала."""
     wstock = get_object_or_404(WarehouseStock, id=wstock_id)
     store = wstock.warehouse.store
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="stock"):
         return JsonResponse({"ok": False}, status=403)
 
     branch_id = request.POST.get("branch_id")
@@ -924,7 +948,7 @@ def shop_warehouse_pull(request, stock_id):
     """Переместить количество из остатка филиала обратно на склад сети."""
     stock = get_object_or_404(StoreStock, id=stock_id)
     store = stock.branch.store
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="stock"):
         return JsonResponse({"ok": False}, status=403)
 
     try:
@@ -960,7 +984,7 @@ def shop_warehouse_pull(request, stock_id):
 @login_required(login_url=LOGIN_URL)
 def shop_print_save(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="settings"):
         return redirect("dashboard:shop_home")
     cfg, _created = ShopPrintConfig.objects.get_or_create(branch=branch)
     cfg.enabled         = request.POST.get("enabled") == "1"
@@ -981,7 +1005,7 @@ def shop_print_config_dl(request, branch_id):
     import json as _json
     from django.http import HttpResponse
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="settings"):
         return redirect("dashboard:shop_home")
     cfg, _created = ShopPrintConfig.objects.get_or_create(branch=branch)
     server_url = request.scheme + "://" + request.get_host()
@@ -1007,7 +1031,7 @@ def shop_print_agent_dl(request, branch_id):
     from django.http import FileResponse, HttpResponse
     from pathlib import Path
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="settings"):
         return redirect("dashboard:shop_home")
     agent_path = Path(__file__).resolve().parent / "shop_agent.py"
     if not agent_path.exists():
@@ -1022,7 +1046,7 @@ def shop_print_agent_dl(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_category_list(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return redirect("dashboard:shop_home")
     categories = branch.store.categories.order_by("sort_order", "id")
     # product count per category
@@ -1048,7 +1072,7 @@ def shop_category_list(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_category_add(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     name = request.POST.get("name_ru", "").strip()
     if not name:
@@ -1067,7 +1091,7 @@ def shop_category_add(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_category_rename(request, category_id):
     cat = get_object_or_404(StoreCategory, id=category_id)
-    if not _has_store_access(request.user, cat.store):
+    if not _has_store_access(request.user, cat.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     name = request.POST.get("name_ru", "").strip()
     if not name:
@@ -1081,7 +1105,7 @@ def shop_category_rename(request, category_id):
 @login_required(login_url=LOGIN_URL)
 def shop_category_delete(request, category_id):
     cat = get_object_or_404(StoreCategory, id=category_id)
-    if not _has_store_access(request.user, cat.store):
+    if not _has_store_access(request.user, cat.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     cat.delete()   # StoreProduct.category = SET_NULL, товары остаются
     return JsonResponse({"ok": True})
@@ -1092,7 +1116,7 @@ def shop_category_delete(request, category_id):
 def shop_category_reorder(request, branch_id):
     """Принимает order=id1,id2,id3 и обновляет sort_order категорий."""
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     ids_raw = request.POST.get("order", "")
     try:
@@ -1110,7 +1134,7 @@ def shop_category_reorder(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_orders(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="orders"):
         return redirect("dashboard:shop_home")
 
     status_filter = request.GET.get("status", "")
@@ -1132,7 +1156,7 @@ def shop_orders(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_order_status(request, order_id):
     order = get_object_or_404(StoreOrder, id=order_id)
-    if not _has_branch_access(request.user, order.branch):
+    if not _has_branch_access(request.user, order.branch, perm="orders"):
         return redirect("dashboard:shop_home")
     new_status = request.POST.get("status")
     if new_status in dict(StoreOrder.Status.choices):
@@ -1147,7 +1171,7 @@ def shop_order_status(request, order_id):
 @login_required(login_url=LOGIN_URL)
 def shop_promotions(request, store_id):
     store = get_object_or_404(Store, id=store_id)
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="catalog"):
         return redirect("dashboard:shop_home")
 
     promotions = (
@@ -1174,7 +1198,7 @@ def shop_promotions(request, store_id):
 @login_required(login_url=LOGIN_URL)
 def shop_promotion_add(request, store_id):
     store = get_object_or_404(Store, id=store_id)
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
 
     name = (request.POST.get("name") or "").strip()
@@ -1215,7 +1239,7 @@ def shop_promotion_add(request, store_id):
 @login_required(login_url=LOGIN_URL)
 def shop_promotion_toggle(request, promo_id):
     promo = get_object_or_404(StorePromotion, id=promo_id)
-    if not _has_store_access(request.user, promo.store):
+    if not _has_store_access(request.user, promo.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     promo.is_active = not promo.is_active
     promo.save(update_fields=["is_active"])
@@ -1226,7 +1250,7 @@ def shop_promotion_toggle(request, promo_id):
 @login_required(login_url=LOGIN_URL)
 def shop_promotion_delete(request, promo_id):
     promo = get_object_or_404(StorePromotion, id=promo_id)
-    if not _has_store_access(request.user, promo.store):
+    if not _has_store_access(request.user, promo.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     promo.delete()
     return JsonResponse({"ok": True})
@@ -1237,7 +1261,7 @@ def shop_promotion_delete(request, promo_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_list(request, store_id):
     store = get_object_or_404(Store, id=store_id)
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="catalog"):
         return redirect("dashboard:shop_home")
 
     constructors = (
@@ -1263,7 +1287,7 @@ def shop_constructor_list(request, store_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_add(request, store_id):
     store = get_object_or_404(Store, id=store_id)
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     name = request.POST.get("name", "").strip()
     desc = request.POST.get("description", "").strip()
@@ -1283,7 +1307,7 @@ def shop_constructor_add(request, store_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_photo_update(request, cx_id):
     cx = get_object_or_404(StoreConstructor, id=cx_id)
-    if not _has_store_access(request.user, cx.store):
+    if not _has_store_access(request.user, cx.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     photo = request.FILES.get("photo")
     if not photo:
@@ -1297,7 +1321,7 @@ def shop_constructor_photo_update(request, cx_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_delete(request, cx_id):
     cx = get_object_or_404(StoreConstructor, id=cx_id)
-    if not _has_store_access(request.user, cx.store):
+    if not _has_store_access(request.user, cx.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     cx.delete()
     return JsonResponse({"ok": True})
@@ -1307,7 +1331,7 @@ def shop_constructor_delete(request, cx_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_toggle(request, cx_id):
     cx = get_object_or_404(StoreConstructor, id=cx_id)
-    if not _has_store_access(request.user, cx.store):
+    if not _has_store_access(request.user, cx.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     cx.is_active = not cx.is_active
     cx.save(update_fields=["is_active"])
@@ -1318,7 +1342,7 @@ def shop_constructor_toggle(request, cx_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_group_add(request, cx_id):
     cx = get_object_or_404(StoreConstructor, id=cx_id)
-    if not _has_store_access(request.user, cx.store):
+    if not _has_store_access(request.user, cx.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     name  = request.POST.get("name", "").strip()
     min_s = int(request.POST.get("min_select", 1) or 1)
@@ -1333,7 +1357,7 @@ def shop_constructor_group_add(request, cx_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_group_update(request, group_id):
     g = get_object_or_404(StoreConstructorGroup, id=group_id)
-    if not _has_store_access(request.user, g.constructor.store):
+    if not _has_store_access(request.user, g.constructor.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     try:
         min_s = int(request.POST.get("min_select", g.min_select))
@@ -1350,7 +1374,7 @@ def shop_constructor_group_update(request, group_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_group_delete(request, group_id):
     g = get_object_or_404(StoreConstructorGroup, id=group_id)
-    if not _has_store_access(request.user, g.constructor.store):
+    if not _has_store_access(request.user, g.constructor.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     g.delete()
     return JsonResponse({"ok": True})
@@ -1362,7 +1386,7 @@ def shop_constructor_ingredient_add(request, group_id):
     """Добавить товар магазина как элемент группы конструктора."""
     g = get_object_or_404(StoreConstructorGroup, id=group_id)
     store = g.constructor.store
-    if not _has_store_access(request.user, store):
+    if not _has_store_access(request.user, store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     product = get_object_or_404(StoreProduct, id=request.POST.get("product_id"), store=store)
     if StoreConstructorIngredient.objects.filter(group=g, product=product).exists():
@@ -1384,7 +1408,7 @@ def shop_constructor_ingredient_add(request, group_id):
 def shop_constructor_ingredient_update(request, ing_id):
     """Обновить цену (override) и/или кол-во списания со склада филиала."""
     ing = get_object_or_404(StoreConstructorIngredient, id=ing_id)
-    if not _has_store_access(request.user, ing.group.constructor.store):
+    if not _has_store_access(request.user, ing.group.constructor.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     price_raw = request.POST.get("price_override", None)
     if price_raw is not None:
@@ -1407,7 +1431,7 @@ def shop_constructor_ingredient_update(request, ing_id):
 @login_required(login_url=LOGIN_URL)
 def shop_constructor_ingredient_delete(request, ing_id):
     ing = get_object_or_404(StoreConstructorIngredient, id=ing_id)
-    if not _has_store_access(request.user, ing.group.constructor.store):
+    if not _has_store_access(request.user, ing.group.constructor.store, perm="catalog"):
         return JsonResponse({"ok": False}, status=403)
     ing.delete()
     return JsonResponse({"ok": True})
@@ -1424,7 +1448,7 @@ def _constructors_json(store):
 @login_required(login_url=LOGIN_URL)
 def shop_pos(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="pos"):
         return redirect("dashboard:shop_home")
 
     categories = list(branch.store.categories.filter(is_active=True).order_by("sort_order", "id"))
@@ -1464,7 +1488,7 @@ def shop_pos(request, branch_id):
 def shop_pos_order_create(request, branch_id):
     import json as _j
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="pos"):
         return JsonResponse({"ok": False}, status=403)
 
     try:
@@ -1593,7 +1617,7 @@ def shop_pos_order_create(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_pos_live_orders(request, branch_id):
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="pos"):
         return JsonResponse({"ok": False}, status=403)
 
     orders = (
@@ -1633,7 +1657,7 @@ def shop_pos_live_orders(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_pos_order_status(request, branch_id, order_id):
     order = get_object_or_404(StoreOrder, id=order_id, branch_id=branch_id)
-    if not _has_branch_access(request.user, order.branch):
+    if not _has_branch_access(request.user, order.branch, perm="pos"):
         return JsonResponse({"ok": False}, status=403)
     new_status = request.POST.get("status")
     notes = []
@@ -1652,7 +1676,7 @@ def shop_pos_receipt(request, order_id):
         StoreOrder.objects.prefetch_related("items__product").select_related("branch__store"),
         id=order_id,
     )
-    if not _has_branch_access(request.user, order.branch):
+    if not _has_branch_access(request.user, order.branch, perm="pos"):
         return redirect("dashboard:shop_home")
     return render(request, "dashboard/shops/receipt.html", {"order": order})
 
@@ -1661,7 +1685,7 @@ def shop_pos_receipt(request, order_id):
 def shop_pos_history(request, branch_id):
     from datetime import date as _date, datetime as _dt
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="reports"):
         return redirect("dashboard:shop_home")
 
     today = _date.today()
@@ -1691,7 +1715,7 @@ def shop_pos_history(request, branch_id):
 @login_required(login_url=LOGIN_URL)
 def shop_pos_order_cancel(request, order_id):
     order = get_object_or_404(StoreOrder, id=order_id)
-    if not _has_branch_access(request.user, order.branch):
+    if not _has_branch_access(request.user, order.branch, perm="pos"):
         return JsonResponse({"ok": False}, status=403)
 
     if order.status == StoreOrder.Status.CANCELED:
@@ -1742,7 +1766,7 @@ def shop_branch_duplicate(request, branch_id):
            описание, цена, фото) и остатки. Всё автономно в БД.
     """
     branch = get_object_or_404(StoreBranch, id=branch_id)
-    if not _has_branch_access(request.user, branch):
+    if not _has_branch_access(request.user, branch, perm="settings"):
         return redirect("dashboard:shop_home")
 
     all_stores = _user_stores(request.user).order_by("name_ru") if not request.user.is_superuser else Store.objects.all().order_by("name_ru")
@@ -1763,7 +1787,7 @@ def shop_branch_duplicate(request, branch_id):
     except (Store.DoesNotExist, TypeError, ValueError):
         target_store = branch.store
 
-    if not _has_store_access(request.user, target_store):
+    if not _has_store_access(request.user, target_store, perm="settings"):
         messages.error(request, "Нет доступа к выбранному магазину")
         return redirect("dashboard:shop_branch_duplicate", branch_id=branch.id)
 
@@ -2054,3 +2078,218 @@ def shop_barcode_lookup(request, branch_id):
         })
     except StoreStock.DoesNotExist:
         return JsonResponse({"ok": True, "found": False, "barcode": code})
+
+
+# ── СОТРУДНИКИ МАГАЗИНА ───────────────────────────────────────────────────────
+#
+# Сделано по образцу ресторанного dashboard/views.py: владелец заводит
+# человеку логин с паролем, выбирает роль, точку и галочки разделов.
+# Чтобы пустить кассира на две точки из пяти, ему заводят две записи —
+# по записи на точку, unique_together это допускает.
+
+def _clear_nav_cache(user_id):
+    """Сбросить кэш бокового меню: иначе выданный доступ появится не сразу."""
+    from dashboard.context_processors import clear_nav_cache
+    clear_nav_cache(user_id)
+
+
+def _store_owner_or_redirect(request, store_id):
+    """Магазин, если человек вправе распоряжаться его персоналом."""
+    store = get_object_or_404(Store, id=store_id)
+    if not access.is_owner(request.user, store.id):
+        messages.error(request, "Управлять сотрудниками может только владелец магазина.")
+        return None, redirect("dashboard:shop_home")
+    return store, None
+
+
+def _store_perms_from_post(request):
+    """Галочки разделов из формы."""
+    return {f"can_{perm}": request.POST.get(f"can_{perm}") == "on"
+            for perm in access.PERMS}
+
+
+def _store_branch_or_none(store, raw):
+    """Филиал из формы: пусто — все точки. Вторым значением — ошибка."""
+    raw = (raw or "").strip()
+    if not raw:
+        return None, None
+    if not raw.isdigit():
+        return None, "Выберите точку из списка."
+    branch = StoreBranch.objects.filter(store=store, id=int(raw)).first()
+    if branch is None:
+        return None, "Такой точки у магазина нет."
+    return branch, None
+
+
+@login_required(login_url=LOGIN_URL)
+def shop_staff_list(request, store_id):
+    store, deny = _store_owner_or_redirect(request, store_id)
+    if deny:
+        return deny
+
+    rows = (StoreMembership.objects
+            .filter(store=store)
+            .select_related("user", "branch")
+            .order_by("role", "user__username"))
+    branches = StoreBranch.objects.filter(store=store).order_by("name_ru")
+
+    import json
+    return render(request, "dashboard/shops/staff.html", {
+        "store": store,
+        "rows": rows,
+        "branches": branches,
+        "roles": [(v, l) for v, l in StoreMembership.Role.choices
+                  if v != StoreMembership.Role.OWNER],
+        "perm_labels": [(p, access.PERM_LABELS[p]) for p in access.PERMS],
+        # В шаблон уходит готовый JSON: ключи — члены TextChoices, и
+        # питоновский repr словаря выдал бы «<Role.CASHIER: …>».
+        "role_defaults": json.dumps(
+            {str(role): sorted(perms) for role, perms in access.ROLE_DEFAULTS.items()},
+            ensure_ascii=False),
+    })
+
+
+@require_POST
+@login_required(login_url=LOGIN_URL)
+def shop_staff_add(request, store_id):
+    from django.contrib.auth import get_user_model
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+
+    store, deny = _store_owner_or_redirect(request, store_id)
+    if deny:
+        return deny
+
+    User = get_user_model()
+    username = (request.POST.get("username") or "").strip()
+    password = request.POST.get("password") or ""
+    role     = (request.POST.get("role") or "").strip()
+
+    back = redirect("dashboard:shop_staff_list", store_id=store.id)
+
+    if not username:
+        messages.error(request, "Введите логин сотрудника.")
+        return back
+    if role not in dict(StoreMembership.Role.choices) or role == StoreMembership.Role.OWNER:
+        messages.error(request, "Выберите роль.")
+        return back
+    if User.objects.filter(username__iexact=username).exists():
+        messages.error(request, f"Логин «{username}» уже занят — придумайте другой.")
+        return back
+    try:
+        validate_password(password)
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
+        return back
+
+    branch, err = _store_branch_or_none(store, request.POST.get("branch"))
+    if err:
+        messages.error(request, err)
+        return back
+
+    with transaction.atomic():
+        user = User.objects.create_user(username=username, password=password)
+        StoreMembership.objects.create(
+            user=user, store=store, branch=branch, role=role,
+            **_store_perms_from_post(request))
+
+    _clear_nav_cache(user.id)
+    where = branch.name_ru if branch else "все точки"
+    messages.success(request, f"Сотрудник «{username}» добавлен ({where}).")
+    return back
+
+
+@require_POST
+@login_required(login_url=LOGIN_URL)
+def shop_staff_edit(request, store_id, membership_id):
+    store, deny = _store_owner_or_redirect(request, store_id)
+    if deny:
+        return deny
+
+    back = redirect("dashboard:shop_staff_list", store_id=store.id)
+    m = get_object_or_404(StoreMembership, id=membership_id, store=store)
+
+    # Владельца через эту форму не трогаем: иначе можно отобрать доступ
+    # у себя же и остаться без кабинета.
+    if m.is_owner:
+        messages.error(request, "Права владельца через эту страницу не меняются.")
+        return back
+
+    role = (request.POST.get("role") or "").strip()
+    if role not in dict(StoreMembership.Role.choices) or role == StoreMembership.Role.OWNER:
+        messages.error(request, "Выберите роль.")
+        return back
+
+    branch, err = _store_branch_or_none(store, request.POST.get("branch"))
+    if err:
+        messages.error(request, err)
+        return back
+
+    # Тот же человек не должен получить две записи на одну точку:
+    # unique_together этого не допустит, а сообщение должно быть понятным.
+    clash = (StoreMembership.objects
+             .filter(user=m.user, store=store, branch=branch)
+             .exclude(id=m.id).exists())
+    if clash:
+        messages.error(request, "У этого сотрудника уже есть доступ к такой точке.")
+        return back
+
+    m.role = role
+    m.branch = branch
+    m.is_active = request.POST.get("is_active") == "on"
+    for field, value in _store_perms_from_post(request).items():
+        setattr(m, field, value)
+    m.save()
+
+    _clear_nav_cache(m.user_id)
+    messages.success(request, f"Доступ сотрудника «{m.user.username}» обновлён.")
+    return back
+
+
+@require_POST
+@login_required(login_url=LOGIN_URL)
+def shop_staff_password(request, store_id, membership_id):
+    from django.contrib.auth.password_validation import validate_password
+    from django.core.exceptions import ValidationError
+
+    store, deny = _store_owner_or_redirect(request, store_id)
+    if deny:
+        return deny
+
+    back = redirect("dashboard:shop_staff_list", store_id=store.id)
+    m = get_object_or_404(StoreMembership, id=membership_id, store=store)
+    if m.is_owner:
+        messages.error(request, "Пароль владельца меняется в его собственном профиле.")
+        return back
+
+    password = request.POST.get("password") or ""
+    try:
+        validate_password(password, user=m.user)
+    except ValidationError as e:
+        messages.error(request, " ".join(e.messages))
+        return back
+
+    m.user.set_password(password)
+    m.user.save(update_fields=["password"])
+    messages.success(request, f"Пароль сотрудника «{m.user.username}» изменён.")
+    return back
+
+
+@require_POST
+@login_required(login_url=LOGIN_URL)
+def shop_staff_delete(request, store_id, membership_id):
+    store, deny = _store_owner_or_redirect(request, store_id)
+    if deny:
+        return deny
+
+    back = redirect("dashboard:shop_staff_list", store_id=store.id)
+    m = get_object_or_404(StoreMembership, id=membership_id, store=store)
+    if m.is_owner:
+        messages.error(request, "Владельца нельзя убрать из собственного магазина.")
+        return back
+
+    name, user_id = m.user.username, m.user_id
+    m.delete()
+    _clear_nav_cache(user_id)
+    messages.success(request, f"Доступ сотрудника «{name}» удалён.")
+    return back

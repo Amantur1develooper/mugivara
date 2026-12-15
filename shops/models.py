@@ -631,18 +631,75 @@ class ShopPrintJob(models.Model):
 
 
 class StoreMembership(models.Model):
+    """Кто и что может делать в магазине.
+
+    Сделано по образцу ресторанного core.Membership — одинаково для
+    владельца, который держит и кафе, и магазин.
+
+    Доступ разбирается на две независимые вещи:
+
+      * ФИЛИАЛ — пустой branch значит «все точки», заполненный — только
+        эта. Чтобы пустить кассира на две точки из пяти, ему заводят две
+        записи: unique_together включает филиал именно для этого.
+      * РАЗДЕЛ — касса, заказы, товары, склад, отчёты, настройки.
+
+    Пустая роль — наследие записей, заведённых до появления ролей: такие
+    люди магазин и создали, поэтому считаем их владельцами. Галочки
+    разделов по умолчанию включены, иначе у всех, кому доступ выдали
+    раньше, он молча обрезался бы при обновлении.
+    """
+
     class Role(models.TextChoices):
         OWNER   = "owner",   "Владелец"
         MANAGER = "manager", "Менеджер"
+        CASHIER = "cashier", "Кассир"
 
     user  = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="store_memberships")
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="memberships")
+    branch = models.ForeignKey(
+        StoreBranch, on_delete=models.CASCADE, null=True, blank=True,
+        related_name="memberships", verbose_name="Филиал",
+        help_text="Пусто — доступ ко всем точкам магазина")
     role  = models.CharField("Роль", max_length=20, choices=Role.choices, default=Role.MANAGER)
+
+    is_active = models.BooleanField(
+        "Доступ включён", default=True,
+        help_text="Снимите галочку, чтобы отключить сотрудника, не удаляя его")
+
+    can_pos      = models.BooleanField("Касса", default=True)
+    can_orders   = models.BooleanField("Заказы", default=True)
+    can_catalog  = models.BooleanField("Товары и цены", default=True)
+    can_stock    = models.BooleanField("Склад и себестоимость", default=True)
+    can_reports  = models.BooleanField("Отчёты и история продаж", default=True)
+    can_settings = models.BooleanField("Настройки магазина", default=True)
 
     class Meta:
         verbose_name        = "Доступ к магазину"
         verbose_name_plural = "Доступы к магазинам"
-        unique_together     = ("user", "store")
+        unique_together     = ("user", "store", "branch")
 
     def __str__(self):
-        return f"{self.user} → {self.store} ({self.role})"
+        where = f" / {self.branch.name_ru}" if self.branch else " / все точки"
+        return f"{self.user} → {self.store}{where} ({self.role or 'владелец'})"
+
+    @property
+    def is_owner(self):
+        return self.role in ("", self.Role.OWNER)
+
+    @property
+    def role_label(self):
+        return self.get_role_display() if self.role else "Владелец"
+
+    @property
+    def where_label(self):
+        return self.branch.name_ru if self.branch else "Все точки"
+
+    def perm_rows(self):
+        """[(ключ, подпись, включено)] для шаблона.
+
+        В шаблоне нельзя обратиться к can_<ключ> по переменной, а
+        выписывать шесть галочек руками — значит забыть одну при
+        добавлении седьмого раздела.
+        """
+        from shops.access import PERMS, PERM_LABELS
+        return [(p, PERM_LABELS[p], getattr(self, f"can_{p}")) for p in PERMS]

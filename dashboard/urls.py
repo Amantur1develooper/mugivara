@@ -131,6 +131,12 @@ urlpatterns = [
     # ── SHOPS ───────────────────────────────────────────────────────────────
     path("shops/",                                          sv.shop_home,          name="shop_home"),
     path("shops/<int:store_id>/edit/",                      sv.shop_store_edit,       name="shop_store_edit"),
+    # Сотрудники магазина: логины, роли, точки и галочки разделов.
+    path("shops/<int:store_id>/staff/",                     sv.shop_staff_list,       name="shop_staff_list"),
+    path("shops/<int:store_id>/staff/add/",                 sv.shop_staff_add,        name="shop_staff_add"),
+    path("shops/<int:store_id>/staff/<int:membership_id>/edit/",     sv.shop_staff_edit,     name="shop_staff_edit"),
+    path("shops/<int:store_id>/staff/<int:membership_id>/password/", sv.shop_staff_password, name="shop_staff_password"),
+    path("shops/<int:store_id>/staff/<int:membership_id>/delete/",   sv.shop_staff_delete,   name="shop_staff_delete"),
     path("shops/<int:store_id>/duplicate/",                 sv.shop_store_duplicate,  name="shop_store_duplicate"),
     path("shops/branch/<int:branch_id>/edit/",              sv.shop_branch_edit,   name="shop_branch_edit"),
     path("shops/branch/<int:branch_id>/toggle/",            sv.shop_branch_toggle,     name="shop_branch_toggle"),

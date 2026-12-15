@@ -491,8 +491,38 @@ class SuspendedVenueTests(TestCase):
         r = self.client.get(reverse("public_site:branch_menu", args=[self.branch.id]))
         self.assertEqual(r.status_code, 503)
         h = r.content.decode()
-        self.assertIn("0558 212 040", h)
         self.assertIn("Должник", h)
+        self.assertIn("задолженность", h)
+        self.assertIn("администратором Webordo", h)
+
+    def test_notice_never_publishes_our_phone(self):
+        """Главное правило этой страницы: личного номера на ней нет.
+
+        Он стоял тут главной кнопкой, и звонили по нему гости — те, кто
+        пришёл по QR со стола и хотел забронировать стол. Проверяем всю
+        страницу целиком, а не только карточку: номер сидел ещё и в шапке
+        с подвалом, так что заглушка без него, но с общим футером, всё
+        равно оставалась бы телефонным справочником.
+        """
+        self._suspend()
+        for url in (reverse("public_site:branch_menu", args=[self.branch.id]),
+                    reverse("public_site:restaurant_contacts", args=[self.rest.slug]),
+                    reverse("public_site:restaurant_about", args=[self.rest.slug])):
+            with self.subTest(url=url):
+                h = self.client.get(url).content.decode()
+                for form in ("0558 212 040", "996558212040", "558212040",
+                             "+996558212040"):
+                    self.assertNotIn(form, h, f"номер просочился как «{form}»")
+
+    def test_paying_venue_keeps_the_partner_contacts(self):
+        """Флаг прячет контакты только на заглушке.
+
+        Иначе одной правкой можно снять кнопку «Подключить бизнес» со
+        всего сайта и не заметить этого.
+        """
+        h = self.client.get(
+            reverse("public_site:branch_menu", args=[self.branch.id])).content.decode()
+        self.assertIn("996558212040", h)
 
     def test_venue_pages_show_the_notice(self):
         self._suspend()

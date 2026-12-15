@@ -331,6 +331,25 @@
 .pm-photo-pick-label { font-size: 12px; color: var(--muted); font-weight: 600; }
 
 /* submit button */
+/* Подтверждение после добавления: шторка остаётся открытой, и без
+   этой строки непонятно, записался товар или нет — список за шторкой. */
+.pm-added {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  background: rgba(5,150,105,.08);
+  border: 1px solid rgba(5,150,105,.25);
+  color: #047857;
+}
+.pm-added.on { display: flex; }
+.pm-added b { font-weight: 700; }
+.pm-added-ico { width: 17px; height: 17px; flex-shrink: 0; display: inline-block; }
+
 .pm-submit {
   width: 100%; padding: 15px;
   background: linear-gradient(135deg, var(--accent), var(--accent2));
@@ -692,6 +711,39 @@ const PM_CATS = [
   <div class="pm-sheet-title" id="pmSheetTitle">Добавить товар</div>
   <div class="pm-sheet-body">
 
+    {# Name RU #}
+    <div class="pm-field">
+      <label class="pm-label">Название *</label>
+      <input class="pm-input" id="pmNameRu" placeholder="Название товара" autocomplete="off" onkeydown="sheetEnterSubmits(event)">
+    </div>
+
+    {# Category #}
+    <div class="pm-field">
+      <label class="pm-label">Категория</label>
+      <select class="pm-select" id="pmCatSel"></select>
+    </div>
+
+    {# Price + Cost + Qty #}
+    <div class="pm-row2">
+      <div class="pm-field">
+        <label class="pm-label">Цена продажи (сом)</label>
+        <input class="pm-input" id="pmPrice" type="number" min="0" value="0" inputmode="decimal" oninput="updatePmMarginHint()" onkeydown="sheetEnterSubmits(event)">
+      </div>
+      <div class="pm-field">
+        <label class="pm-label">Себестоимость (сом)</label>
+        <input class="pm-input" id="pmCostPrice" type="number" min="0" value="0" inputmode="decimal" oninput="updatePmMarginHint()" onkeydown="sheetEnterSubmits(event)">
+      </div>
+    </div>
+    <div class="pm-field" id="pmMarginHint" style="font-size:12px;font-weight:700;color:var(--muted);margin-top:-8px">
+      💰 Маржа: 0 сом
+    </div>
+    <div class="pm-field">
+      <label class="pm-label">Остаток</label>
+      <input class="pm-input" id="pmQty" type="number" min="0" value="0" inputmode="decimal" onkeydown="sheetEnterSubmits(event)">
+    </div>
+
+    <button class="pm-optional-toggle" onclick="toggleSheetOptional()">▸ Фото, описание и остальное</button>
+    <div class="pm-optional" id="pmOptional">
     {# Photo #}
     <div class="pm-field">
       <label class="pm-label">Фото</label>
@@ -707,45 +759,12 @@ const PM_CATS = [
       </div>
     </div>
 
-    {# Name RU #}
-    <div class="pm-field">
-      <label class="pm-label">Название *</label>
-      <input class="pm-input" id="pmNameRu" placeholder="Название товара" autocomplete="off">
-    </div>
-
-    {# Category #}
-    <div class="pm-field">
-      <label class="pm-label">Категория</label>
-      <select class="pm-select" id="pmCatSel"></select>
-    </div>
-
-    {# Price + Cost + Qty #}
-    <div class="pm-row2">
-      <div class="pm-field">
-        <label class="pm-label">Цена продажи (сом)</label>
-        <input class="pm-input" id="pmPrice" type="number" min="0" value="0" inputmode="decimal" oninput="updatePmMarginHint()">
-      </div>
-      <div class="pm-field">
-        <label class="pm-label">Себестоимость (сом)</label>
-        <input class="pm-input" id="pmCostPrice" type="number" min="0" value="0" inputmode="decimal" oninput="updatePmMarginHint()">
-      </div>
-    </div>
-    <div class="pm-field" id="pmMarginHint" style="font-size:12px;font-weight:700;color:var(--muted);margin-top:-8px">
-      💰 Маржа: 0 сом
-    </div>
-    <div class="pm-field">
-      <label class="pm-label">Остаток</label>
-      <input class="pm-input" id="pmQty" type="number" min="0" value="0" inputmode="decimal">
-    </div>
-
     {# Description #}
     <div class="pm-field">
       <label class="pm-label">Описание</label>
       <textarea class="pm-input" id="pmDesc" rows="3" placeholder="Описание товара (необязательно)" style="resize:vertical;min-height:72px"></textarea>
     </div>
 
-    <button class="pm-optional-toggle" onclick="toggleSheetOptional()">▸ Доп. поля (KY, EN, штрих-код)</button>
-    <div class="pm-optional" id="pmOptional">
       <div class="pm-row2">
         <div class="pm-field">
           <label class="pm-label">Единица</label>
@@ -772,8 +791,16 @@ const PM_CATS = [
       </div>
     </div>
 
+    {% comment %}
+      Шторка после добавления не закрывается. Раньше закрывалась через
+      400 мс — и чтобы завести двадцать позиций, двадцать раз искали
+      кнопку «Добавить товар» и ждали анимацию. Поле названия очищается,
+      курсор возвращается туда же, категория и цена остаются: вводишь
+      следующий товар сразу. Закрыть — кнопкой «Готово».
+    {% endcomment %}
+    <div class="pm-added" id="pmAdded" aria-live="polite"></div>
     <button class="pm-submit" id="pmSubmitBtn" onclick="submitSheet()">Добавить товар</button>
-    <button class="pm-cancel-btn" onclick="closeAddSheet()">Отмена</button>
+    <button class="pm-cancel-btn" id="pmCancelBtn" onclick="closeAddSheet()">Отмена</button>
   </div>
 </div>
 
@@ -988,7 +1015,11 @@ function openAddSheet(catId) {
   // у нового товара фото ещё нет — поворачивать нечего
   document.getElementById('pmRotate').classList.remove('on');
   // reset optional
-  document.getElementById('pmOptional').classList.remove('open');
+  var _optAdd = document.getElementById('pmOptional');
+  _optAdd.classList.remove('open');
+  _optAdd.previousElementSibling.textContent = '▸ Фото, описание и остальное';
+
+  resetAddedNote();
 
   document.getElementById('pmSheetBg').classList.add('open');
   document.getElementById('pmSheet').classList.add('open');
@@ -1002,6 +1033,12 @@ function openEditSheet(stockId, data) {
 
   document.getElementById('pmSheetTitle').textContent = 'Редактировать товар';
   document.getElementById('pmSubmitBtn').textContent = '💾 Сохранить';
+  resetAddedNote();
+  // Фото и описание переехали под раскрывашку ради быстрого ввода новых
+  // товаров. При правке их чаще всего и открывают — показываем сразу.
+  var _opt = document.getElementById('pmOptional');
+  _opt.classList.add('open');
+  _opt.previousElementSibling.textContent = '▾ Фото, описание и остальное';
   document.getElementById('pmNameRu').value = data.name_ru || '';
   document.getElementById('pmNameKy').value = data.name_ky || '';
   document.getElementById('pmNameEn').value = data.name_en || '';
@@ -1096,7 +1133,44 @@ function toggleSheetOptional() {
   const el = document.getElementById('pmOptional');
   const btn = el.previousElementSibling;
   const open = el.classList.toggle('open');
-  btn.textContent = open ? '▾ Доп. поля (KY, EN, штрих-код)' : '▸ Доп. поля (KY, EN, штрих-код)';
+  btn.textContent = open ? '▾ Фото, описание и остальное' : '▸ Фото, описание и остальное';
+}
+
+/* Сколько позиций завели, не закрывая шторку: владельцу, который
+   вбивает накладную, важно видеть, что процесс идёт. */
+var _addedCount = 0;
+
+function resetAddedNote() {
+  _addedCount = 0;
+  var box = document.getElementById('pmAdded');
+  if (box) { box.classList.remove('on'); box.innerHTML = ''; }
+  var cancel = document.getElementById('pmCancelBtn');
+  if (cancel) cancel.textContent = 'Отмена';
+}
+
+function noteAdded(name) {
+  _addedCount += 1;
+  var box = document.getElementById('pmAdded');
+  if (box) {
+    var tail = _addedCount > 1 ? ' · всего ' + _addedCount : '';
+    box.innerHTML =
+      '<svg class="pm-added-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"' +
+      ' stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="12" cy="12" r="9"/><path d="M8 12.3l2.6 2.6L16 9.5"/></svg>' +
+      '<span>«<b></b>» в списке' + tail + '. Вводите следующий.</span>';
+    // имя товара вставляем текстом, а не в разметку: в названиях
+    // попадаются кавычки и угловые скобки.
+    box.querySelector('b').textContent = name;
+    box.classList.add('on');
+  }
+  var cancel = document.getElementById('pmCancelBtn');
+  if (cancel) cancel.textContent = 'Готово';
+}
+
+/* Enter в коротких полях = нажать «Добавить». Тянуться к кнопке
+   после каждой позиции — это и есть то, что делало ввод долгим. */
+function sheetEnterSubmits(e) {
+  if (e.key === 'Enter') { e.preventDefault(); submitSheet(); }
 }
 
 async function submitSheet() {
@@ -1154,8 +1228,7 @@ async function submitSheet() {
     document.getElementById('pmPhotoIcon').style.display = '';
     document.getElementById('pmPhotoLabel').style.display = '';
     document.getElementById('pmNameRu').focus();
-    // close after short delay
-    setTimeout(closeAddSheet, 400);
+    noteAdded(name);
 
   } else {
     // edit mode

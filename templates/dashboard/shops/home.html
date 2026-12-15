@@ -75,6 +75,19 @@
         <a href="{% url 'dashboard:shop_constructor_list' item.store.id %}" class="db-btn db-btn-ghost db-btn-sm">🧩 Собери сам</a>
         <a href="{% url 'dashboard:shop_promotions' item.store.id %}" class="db-btn db-btn-ghost db-btn-sm">🏷️ Акции</a>
         <a href="{% url 'dashboard:shop_store_edit' item.store.id %}" class="db-btn db-btn-ghost db-btn-sm">✏️ Настройки магазина</a>
+        {% if item.can_staff %}
+        <a href="{% url 'dashboard:shop_staff_list' item.store.id %}" class="db-btn db-btn-ghost db-btn-sm"
+           title="Кассиры и менеджеры: кого на какую точку пустить и что ему видно">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor"
+               stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"
+               style="display:inline-block;vertical-align:-2px" aria-hidden="true">
+            <circle cx="9" cy="8" r="3.3"/>
+            <path d="M2.8 20c0-3.4 2.8-5.6 6.2-5.6s6.2 2.2 6.2 5.6"/>
+            <path d="M16.4 5.2a3.3 3.3 0 0 1 0 6.3M17.6 14.8c2.2.6 3.6 2.4 3.6 5.2"/>
+          </svg>
+          Сотрудники
+        </a>
+        {% endif %}
         {% if request.user.is_superuser %}
           <a href="{% url 'dashboard:shop_store_duplicate' item.store.id %}" class="db-btn db-btn-ghost db-btn-sm" title="Клонировать всю сеть со всеми филиалами и товарами">📋 Клонировать сеть</a>
         {% endif %}
