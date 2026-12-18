@@ -332,3 +332,231 @@ class PlanFreezeSetupTests(TestCase):
         h = self.client.get(self.url).content.decode()
         self.assertIn('name="p_freeze"', h)
         self.assertIn("заморозка до 14 дн.", h)
+
+
+# ── ОШИБКА ПРИ ПРОДАЖЕ: НЕ ТОТ ТАРИФ, НЕ ТО НАПРАВЛЕНИЕ, НЕ ТА ГРУППА ────────
+
+from fitness.models import GroupMember, Section, TrainingGroup
+
+
+class FixWrongSaleTests(TestCase):
+    """Записали на кикбоксинг вместо боевого самбо — надо уметь исправить.
+
+    Жалоба с ресепшена: направление меняли, сохранялось, а в списке
+    клиентов всё равно «Кикбоксинг». Причина — в списке стоит название
+    ТАРИФА, а сменить тариф у проданного абонемента было нельзя вообще.
+    И группа оставалась старой: ею управляли только из карточки группы.
+    """
+
+    def setUp(self):
+        self.club = make_club()
+        self.today = timezone.localdate()
+        self.kick = Section.objects.create(club=self.club, name="Кикбоксинг")
+        self.sambo = Section.objects.create(club=self.club, name="Боевое самбо")
+
+        self.plan_kick = MembershipPlan.objects.create(
+            club=self.club, name="Кикбоксинг 12", visits_number=12,
+            validity_days=30, price=2000, section=self.kick)
+        self.plan_sambo = MembershipPlan.objects.create(
+            club=self.club, name="Боевое самбо 12", visits_number=12,
+            validity_days=30, price=2200, section=self.sambo)
+
+        self.g_kick = TrainingGroup.objects.create(
+            club=self.club, name="Кикбоксинг вечер", section=self.kick)
+        self.g_sambo = TrainingGroup.objects.create(
+            club=self.club, name="Самбо вечер", section=self.sambo)
+
+        self.member = Member.objects.create(club=self.club, full_name="Каримов")
+        self.ms = Membership.objects.create(
+            member=self.member, plan=self.plan_kick, section=self.kick,
+            price=self.plan_kick.price, remaining_visits=12)
+        self.ms.activate(self.today)
+        GroupMember.objects.create(group=self.g_kick, member=self.member)
+
+        user = get_user_model().objects.create_user("kassir2", password="x" * 12)
+        ClubStaff.objects.create(user=user, club=self.club,
+                                 role=ClubStaff.Role.CASHIER)
+        self.client.force_login(user)
+
+    def card(self):
+        return self.client.get(
+            reverse("fitness_dash:member_detail",
+                    args=[self.club.id, self.member.id])).content.decode()
+
+    def edit(self, **data):
+        data.setdefault("action", "edit")
+        return self.client.post(
+            reverse("fitness_dash:membership_action",
+                    args=[self.club.id, self.ms.id]), data, follow=True)
+
+    def links(self):
+        return {l.group.name: l.is_active
+                for l in self.member.group_links.select_related("group")}
+
+    # ── форма ──
+
+    def test_edit_form_offers_plan_section_and_group(self):
+        h = self.card()
+        self.assertIn('name="plan"', h)
+        self.assertIn('name="section"', h)
+        self.assertIn('name="group"', h)
+        self.assertIn("Боевое самбо 12", h)
+        self.assertIn("Самбо вечер", h)
+
+    def test_current_group_is_preselected(self):
+        h = self.card()
+        self.assertIn(f'value="{self.g_kick.id}"\n                            selected', h.replace("\r", ""))
+
+    # ── тариф ──
+
+    def test_plan_can_be_changed(self):
+        """Главное: в списке клиентов стоит имя тарифа, а не направления."""
+        self.edit(plan=self.plan_sambo.id, section=self.sambo.id,
+                  group=self.g_sambo.id, group_from=self.member.group_links.first().id)
+        self.ms.refresh_from_db()
+        self.assertEqual(self.ms.plan_id, self.plan_sambo.id)
+        self.assertEqual(self.ms.section_id, self.sambo.id)
+
+    def test_members_list_shows_the_new_plan(self):
+        self.edit(plan=self.plan_sambo.id, section=self.sambo.id)
+        h = self.client.get(reverse("fitness_dash:members",
+                                    args=[self.club.id])).content.decode()
+        self.assertIn("Боевое самбо 12", h)
+        self.assertNotIn("Кикбоксинг 12", h)
+
+    def test_plan_of_another_club_is_ignored(self):
+        alien = MembershipPlan.objects.create(
+            club=FitnessClub.objects.create(name="Чужой", slug="chuzhoy"),
+            name="Чужой тариф",
+            visits_number=0, validity_days=30, price=1)
+        self.edit(plan=alien.id)
+        self.ms.refresh_from_db()
+        self.assertEqual(self.ms.plan_id, self.plan_kick.id)
+
+    def test_money_and_visits_are_not_silently_rewritten(self):
+        """Абонемент могли оплатить — цифры переписывать нельзя."""
+        self.edit(plan=self.plan_sambo.id)
+        self.ms.refresh_from_db()
+        self.assertEqual(self.ms.price, self.plan_kick.price)
+        self.assertEqual(self.ms.remaining_visits, 12)
+
+    def test_paid_membership_keeps_zero_debt(self):
+        """Смена тарифа не выдумывает долг у оплаченного абонемента.
+
+        Долг здесь всегда считается как цена − скидка − оплачено, и
+        считался так и раньше. Проверяем, что смена тарифа в эту формулу
+        не вмешивается: цену-то мы не трогаем.
+        """
+        self.ms.paid_amount = self.ms.price
+        self.ms.debt_amount = 0
+        self.ms.save(update_fields=["paid_amount", "debt_amount"])
+        self.edit(plan=self.plan_sambo.id)
+        self.ms.refresh_from_db()
+        self.assertEqual(self.ms.debt_amount, 0)
+        self.assertEqual(self.ms.price, self.plan_kick.price)
+
+    def test_message_is_shown_once(self):
+        """Сообщение печатали оба базовых шаблона — выходило по два раза."""
+        r = self.edit(plan=self.plan_sambo.id)
+        self.assertEqual(r.content.decode().count("тариф: Кикбоксинг 12"), 1)
+
+    # ── группа ──
+
+    def test_group_moves_with_the_membership(self):
+        link = self.member.group_links.first()
+        r = self.edit(plan=self.plan_sambo.id, section=self.sambo.id,
+                      group=self.g_sambo.id, group_from=link.id)
+        self.assertEqual(self.links(),
+                         {"Кикбоксинг вечер": False, "Самбо вечер": True})
+        self.assertContains(r, "Самбо вечер")
+
+    def test_group_can_be_cleared(self):
+        link = self.member.group_links.first()
+        self.edit(group="", group_from=link.id)
+        self.assertEqual(self.links(), {"Кикбоксинг вечер": False})
+
+    def test_returning_to_a_group_reuses_the_same_link(self):
+        """Иначе в истории группы два «вошёл» на одного человека."""
+        link = self.member.group_links.first()
+        self.edit(group=self.g_sambo.id, group_from=link.id)
+        back = self.member.group_links.get(group=self.g_sambo)
+        self.edit(group=self.g_kick.id, group_from=back.id)
+        self.assertEqual(self.member.group_links.count(), 2)
+        self.assertEqual(self.links(),
+                         {"Кикбоксинг вечер": True, "Самбо вечер": False})
+
+    def test_group_untouched_when_the_field_is_absent(self):
+        """Форма без поля группы (другой экран) группу не трогает."""
+        self.edit(plan=self.plan_sambo.id)
+        self.assertEqual(self.links(), {"Кикбоксинг вечер": True})
+
+    def test_group_of_another_club_is_ignored(self):
+        alien_club = FitnessClub.objects.create(name="Чужой2", slug="chuzhoy2")
+        alien = TrainingGroup.objects.create(club=alien_club, name="Чужая")
+        link = self.member.group_links.first()
+        self.edit(group=alien.id, group_from=link.id)
+        self.assertFalse(
+            GroupMember.objects.filter(member=self.member, group=alien).exists())
+
+    def test_everything_at_once_is_reported_in_one_message(self):
+        link = self.member.group_links.first()
+        r = self.edit(plan=self.plan_sambo.id, section=self.sambo.id,
+                      group=self.g_sambo.id, group_from=link.id)
+        h = r.content.decode()
+        self.assertIn("тариф: Кикбоксинг 12 → Боевое самбо 12", h)
+        self.assertIn("направление: Кикбоксинг → Боевое самбо", h)
+        self.assertIn("группа: Кикбоксинг · Кикбоксинг вечер → Боевое самбо · Самбо вечер", h)
+
+
+class MemberDeleteTests(TestCase):
+    """Удаление клиента: пустую карточку убираем, историю — прячем.
+
+    Кассир сообщила, что удалить человека «не получается». Фиксируем
+    фактическое поведение, чтобы было с чем сверяться.
+    """
+
+    def setUp(self):
+        self.club = make_club()
+        self.plan = MembershipPlan.objects.create(
+            club=self.club, name="Месяц", visits_number=0,
+            validity_days=30, price=2000)
+        user = get_user_model().objects.create_user("kassir3", password="x" * 12)
+        ClubStaff.objects.create(user=user, club=self.club,
+                                 role=ClubStaff.Role.CASHIER)
+        self.client.force_login(user)
+
+    def kill(self, member):
+        return self.client.post(
+            reverse("fitness_dash:member_delete",
+                    args=[self.club.id, member.id]), follow=True)
+
+    def test_empty_card_is_deleted_for_good(self):
+        m = Member.objects.create(club=self.club, full_name="Задвоился")
+        self.kill(m)
+        self.assertFalse(Member.objects.filter(id=m.id).exists())
+
+    def test_card_with_a_membership_is_hidden_not_deleted(self):
+        m = Member.objects.create(club=self.club, full_name="Каримов")
+        Membership.objects.create(member=m, plan=self.plan, price=2000)
+        r = self.kill(m)
+        m.refresh_from_db()
+        self.assertFalse(m.is_active)
+        self.assertContains(r, "скрыт из списка")
+
+    def test_hidden_member_leaves_the_plain_list(self):
+        m = Member.objects.create(club=self.club, full_name="Каримов")
+        Membership.objects.create(member=m, plan=self.plan, price=2000)
+        self.kill(m)
+        h = self.client.get(reverse("fitness_dash:members",
+                                    args=[self.club.id])).content.decode()
+        self.assertNotIn("Каримов", h)
+
+    def test_search_still_finds_him_and_says_he_is_hidden(self):
+        """Он находится поиском — и это видно по пометке, а не молча."""
+        m = Member.objects.create(club=self.club, full_name="Каримов")
+        Membership.objects.create(member=m, plan=self.plan, price=2000)
+        self.kill(m)
+        h = self.client.get(reverse("fitness_dash:members", args=[self.club.id]),
+                            {"q": "Каримов"}).content.decode()
+        self.assertIn("Каримов", h)
+        self.assertIn("скрыт", h)

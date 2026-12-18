@@ -432,6 +432,23 @@
                   {% csrf_token %}
                   <input type="hidden" name="action" value="edit">
                   <div class="ms-grid">
+                    {% comment %}
+                      Тариф правится здесь же. Его название видно и в списке
+                      клиентов, и на проходе, поэтому при ошибке продажи
+                      («пробили Кикбоксинг вместо Боевого самбо») сменить
+                      одно направление мало — везде остаётся старое имя.
+                    {% endcomment %}
+                    <div>
+                      <label for="pln-{{ ms.id }}">Тариф</label>
+                      <select class="fc-input" id="pln-{{ ms.id }}" name="plan">
+                        {% for p in plans %}
+                          <option value="{{ p.id }}" {% if ms.plan_id == p.id %}selected{% endif %}>{{ p.name }}</option>
+                        {% endfor %}
+                        {% if ms.plan.is_active is False %}
+                          <option value="{{ ms.plan.id }}" selected>{{ ms.plan.name }} (снят с продажи)</option>
+                        {% endif %}
+                      </select>
+                    </div>
                     <div>
                       <label for="sec-{{ ms.id }}">Направление</label>
                       <select class="fc-input" id="sec-{{ ms.id }}" name="section">
@@ -442,6 +459,35 @@
                           </option>
                         {% endfor %}
                       </select>
+                    </div>
+                    {% comment %}
+                      Группа правится здесь же, рядом с тарифом и
+                      направлением. Записали не в ту группу — значит и
+                      абонемент продали не тот; разводить это по двум
+                      экранам значит получить клиента с тарифом «Боевое
+                      самбо» в списках кикбоксинга.
+                      group_from — из какой группы переводим: пока кассир
+                      заполняет форму, человека могли записать ещё куда-то.
+                    {% endcomment %}
+                    <div>
+                      <label for="grp-{{ ms.id }}">Группа</label>
+                      <input type="hidden" name="group_from"
+                             value="{% if ms.cur_group_link %}{{ ms.cur_group_link.id }}{% endif %}">
+                      <select class="fc-input" id="grp-{{ ms.id }}" name="group">
+                        <option value="">— без группы —</option>
+                        {% for g in groups %}
+                          <option value="{{ g.id }}"
+                            {% if ms.cur_group_link and ms.cur_group_link.group_id == g.id %}selected{% endif %}>
+                            {{ g.title }}{% if g.trainer %} · {{ g.trainer.name }}{% endif %}
+                          </option>
+                        {% endfor %}
+                      </select>
+                      {% if ms.many_groups %}
+                      <div class="fc-sub" style="margin-top:4px">
+                        Клиент ходит сразу в несколько групп — выберите, в какой
+                        он должен остаться по этому абонементу. Остальные не тронем.
+                      </div>
+                      {% endif %}
                     </div>
                     <div>
                       <label for="trn-{{ ms.id }}">Персональный тренер</label>

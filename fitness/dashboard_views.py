@@ -506,6 +506,22 @@ def _week_plan(group_links):
     return plan
 
 
+def _memberships_with_group(member, links):
+    """Абонементы клиента, у каждого — группа, которую править в его форме.
+
+    Считаем здесь, а не в шаблоне: в шаблоне нельзя сопоставить
+    направление абонемента с направлением группы, а без этого селект
+    группы показывал бы первую попавшуюся.
+    """
+    rows = list(member.memberships.select_related("plan", "trainer", "section"))
+    for ms in rows:
+        ms.cur_group_link = _member_group_link(member, ms, links)
+        # Групп несколько и ни одна не совпала с направлением — не
+        # угадываем, а говорим об этом в форме.
+        ms.many_groups = ms.cur_group_link is None and len(links) > 1
+    return rows
+
+
 @login_required(login_url=LOGIN_URL)
 @require()
 def member_detail(request, club, staff, member_id):
@@ -534,7 +550,7 @@ def member_detail(request, club, staff, member_id):
                        .select_related("group_class", "training_group")),
                 settled=(member.owed_visits.filter(is_settled=True)
                          .select_related("settled_from__plan")[:10]),
-                memberships=member.memberships.select_related("plan", "trainer"),
+                memberships=_memberships_with_group(member, group_links),
                 visits=member.visits.select_related("membership__plan", "trainer")[:30],
                 # В «паспорте» слева нужны итог и последний приход: по ним
                 # сразу видно, ходит человек или пропал.
@@ -543,6 +559,8 @@ def member_detail(request, club, staff, member_id):
                             .order_by("-visit_time").first()),
                 plans=club.plans.filter(is_active=True).select_related("section"),
                 sections=club.sections.filter(is_active=True),
+                groups=club.training_groups.filter(is_active=True)
+                          .select_related("section", "trainer").order_by("sort_order", "name"),
                 discounts=club.discounts.filter(is_active=True),
                 trainers=club.trainers.filter(is_active=True),
                 frozen_ms=frozen_ms,
@@ -736,6 +754,45 @@ def membership_sell(request, club, staff, member_id):
     return redirect("fitness_dash:member_detail", club_id=club.id, member_id=member.id)
 
 
+def _apply_group_change(request, club, ms):
+    """Перевод клиента в другую группу из формы правки абонемента.
+
+    Возвращает список изменений словами — он доедет до того же
+    сообщения, что и правки самого абонемента, одной строкой.
+
+    Поля в форме два: group — куда перевести (пусто = вывести из
+    группы), group_from — из какой связи переводим. Вторая нужна,
+    чтобы не гадать задним числом: пока кассир заполнял форму,
+    человека могли записать ещё куда-то.
+    """
+    if "group" not in request.POST:
+        return []
+
+    member = ms.member
+    to_id = _int(request.POST.get("group"))
+    from_id = _int(request.POST.get("group_from"))
+
+    old_link = None
+    if from_id:
+        old_link = (GroupMember.objects
+                    .filter(id=from_id, member=member, is_active=True)
+                    .select_related("group").first())
+    new_group = club.training_groups.filter(id=to_id, is_active=True).first() if to_id else None
+
+    if old_link and new_group and old_link.group_id == new_group.id:
+        return []
+    if not old_link and not new_group:
+        return []
+
+    was = old_link.group.title if old_link else "без группы"
+    if old_link:
+        _leave_group(old_link)
+    if new_group:
+        _join_group(new_group, member)
+    now = new_group.title if new_group else "без группы"
+    return [f"группа: {was} → {now}"]
+
+
 @login_required(login_url=LOGIN_URL)
 @require(ADMIN, CASHIER)
 @require_POST
@@ -781,6 +838,11 @@ def membership_action(request, club, staff, membership_id):
         # неотправленного поля не отличить, поэтому ключи собираем по
         # самому запросу.
         data = {}
+        if "plan" in request.POST:
+            # Тариф только из своего клуба и только существующий: пустое
+            # поле означает «оставить как есть», а не «снять тариф» —
+            # абонемента без тарифа не бывает.
+            data["plan"] = club.plans.filter(id=_int(request.POST.get("plan"))).first()
         if "section" in request.POST:
             data["section"] = club.sections.filter(id=_int(request.POST.get("section"))).first()
         if "trainer" in request.POST:
@@ -807,6 +869,12 @@ def membership_action(request, club, staff, membership_id):
             messages.error(request, "Дата окончания раньше даты начала — не сохранил")
         else:
             changed = services.edit_membership(ms, data, actor=request.user)
+            # Группа — это не поле абонемента, а участие человека в
+            # занятиях. Но меняют их вместе: продали не тот абонемент —
+            # значит и в группу записали не ту. Разводить это по двум
+            # экранам значит получить клиента, у которого тариф «Боевое
+            # самбо», а ходит он по спискам кикбоксинга.
+            changed += _apply_group_change(request, club, ms)
             if changed:
                 messages.success(request, "Абонемент изменён: " + "; ".join(changed))
             else:
@@ -1183,6 +1251,49 @@ def group_detail(request, club, staff, group_id):
                        weekdays=GroupClass._meta.get_field("weekday").choices))
 
 
+def _join_group(group, member):
+    """Вписать человека в группу. True, если это новое участие.
+
+    Вернулся после перерыва — включаем ту же связь обратно, а не заводим
+    вторую: иначе в истории группы появляется два «вошёл» на одного.
+    """
+    link, created = GroupMember.objects.get_or_create(group=group, member=member)
+    if not created and not link.is_active:
+        link.is_active = True
+        link.left_on = None
+        link.joined_on = timezone.localdate()
+        link.save(update_fields=["is_active", "left_on", "joined_on", "updated_at"])
+        created = True
+    return link, created
+
+
+def _leave_group(link):
+    """Вывести из группы, не теряя историю занятий."""
+    link.is_active = False
+    link.left_on = timezone.localdate()
+    link.save(update_fields=["is_active", "left_on", "updated_at"])
+
+
+def _member_group_link(member, ms, links=None):
+    """Какую группу показывать в карточке этого абонемента.
+
+    У человека может быть несколько групп сразу (утром зал, вечером
+    бокс). Привязываем к абонементу ту, что совпадает с его
+    направлением; если направления нет — единственную. Когда групп
+    несколько и выбрать не из чего, не угадываем: вернём None, а
+    шаблон честно скажет, что групп несколько.
+    """
+    if links is None:
+        links = list(member.group_links.filter(is_active=True).select_related("group"))
+    if not links:
+        return None
+    if ms.section_id:
+        same = [l for l in links if l.group.section_id == ms.section_id]
+        if same:
+            return same[0]
+    return links[0] if len(links) == 1 else None
+
+
 @login_required(login_url=LOGIN_URL)
 @require(ADMIN, CASHIER)
 @require_POST
@@ -1193,24 +1304,14 @@ def group_roster(request, club, staff, group_id):
 
     if action == "add":
         member = get_object_or_404(Member, id=request.POST.get("member") or 0, club=club)
-        link, created = GroupMember.objects.get_or_create(group=g, member=member)
-        if not created and not link.is_active:
-            # Вернулся: ту же связь включаем обратно, чтобы в истории не
-            # появилось два «вошёл» на одного человека.
-            link.is_active = True
-            link.left_on = None
-            link.joined_on = timezone.localdate()
-            link.save(update_fields=["is_active", "left_on", "joined_on", "updated_at"])
-            created = True
+        link, created = _join_group(g, member)
         messages.success(request, f"{member.full_name} в группе «{g.title}»."
                          if created else f"{member.full_name} уже в группе.")
         if request.POST.get("back"):
             return redirect(request.POST["back"])
     elif action == "remove":
         link = get_object_or_404(GroupMember, id=request.POST.get("link") or 0, group=g)
-        link.is_active = False
-        link.left_on = timezone.localdate()
-        link.save(update_fields=["is_active", "left_on", "updated_at"])
+        _leave_group(link)
         messages.success(request, f"{link.member.full_name} выведен из группы. "
                          "Данные и история занятий остались.")
     return redirect("fitness_dash:group_detail", club.id, g.id)

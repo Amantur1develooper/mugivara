@@ -204,13 +204,13 @@
   <span class="fc-role">{{ staff.get_role_display }}</span>
 </div>
 
-{% if messages %}
-  {% for m in messages %}
-    <div class="fc-card" style="padding:11px 14px;font-size:13px;border-color:{% if m.tags == 'error' %}#dc2626{% else %}var(--accent){% endif %}">
-      {{ m }}
-    </div>
-  {% endfor %}
-{% endif %}
+{% comment %}
+  Сообщения здесь не печатаем. Их уже выводит dashboard/base.html, от
+  которого этот шаблон наследуется, — и каждое действие кассир видел
+  дважды: зелёной плашкой сверху и ещё раз оранжевой рамкой тут. При
+  длинном тексте («тариф → … ; направление → … ; группа → …») это
+  занимало пол-экрана и читалось как две разные ошибки.
+{% endcomment %}
 
 {% block fc_content %}{% endblock %}
 

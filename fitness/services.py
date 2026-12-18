@@ -406,6 +406,20 @@ def edit_membership(ms, data, *, actor=None):
     changes = []
     fields = []
 
+    # Тариф меняют, когда продали не то: человек записался на боевое
+    # самбо, а пробили «Кикбоксинг». Название тарифа видно и в списке
+    # клиентов, и на проходе, так что сменить одно лишь направление
+    # мало — везде всё равно светится старое.
+    #
+    # Цену, посещения и даты при смене тарифа не пересчитываем: абонемент
+    # могли уже оплатить и отходить, и молча переписать его цифры значило
+    # бы разойтись с кассой. Они правятся тут же, в этой же форме.
+    if "plan" in data and data["plan"] and data["plan"] != ms.plan:
+        was, now = ms.plan.name, data["plan"].name
+        ms.plan = data["plan"]
+        fields.append("plan")
+        changes.append(f"тариф: {was} → {now}")
+
     if "section" in data and data["section"] != ms.section:
         was = ms.section.name if ms.section else "без направления"
         now = data["section"].name if data["section"] else "без направления"
