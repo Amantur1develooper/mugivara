@@ -37,6 +37,32 @@
   </div>
   {% endif %}
 
+  {% if groups %}
+  {% comment %}
+    Группа прямо при продаже. Раньше человека продавали, а записывали в
+    группу отдельным заходом через карточку группы — и половину забывали:
+    абонемент на кикбоксинг есть, а в списках группы человека нет.
+    Список фильтруется по выбранному направлению: выбрали кикбоксинг —
+    видно только кикбоксинг. Группы без направления показываем всегда —
+    они подходят к любому.
+  {% endcomment %}
+  <div style="margin-top:12px">
+    <label class="fc-label">Записать в группу</label>
+    <select class="fc-select" name="group" id="groupSel">
+      <option value="">— пока без группы —</option>
+      {% for g in groups %}
+        <option value="{{ g.id }}" data-section="{{ g.section_id|default_if_none:'' }}">
+          {{ g.title }}{% if g.trainer %} · {{ g.trainer.name }}{% endif %}
+        </option>
+      {% endfor %}
+    </select>
+    <div class="fc-sub" id="groupHint" style="margin-top:5px;line-height:1.45">
+      Показаны группы выбранного направления. Если расписание ещё не
+      решили — оставьте «пока без группы», записать можно позже.
+    </div>
+  </div>
+  {% endif %}
+
   {% if discounts %}
   <div style="margin-top:12px">
     <label class="fc-label">Скидка</label>
@@ -181,8 +207,37 @@
       if (sectionSel && opt.dataset.section !== undefined) {
         sectionSel.value = opt.dataset.section || '';
       }
+      syncGroups();
       fromPct();
     };
+
+    // Группы под выбранное направление. Прятать, а не перерисовывать:
+    // так выбор не слетает, когда направление вернули обратно.
+    const groupSel = document.getElementById('groupSel');
+    const groupHint = document.getElementById('groupHint');
+    function syncGroups() {
+      if (!groupSel) return;
+      const want = sectionSel ? (sectionSel.value || '') : '';
+      let shown = 0;
+      Array.prototype.forEach.call(groupSel.options, function (o) {
+        if (!o.value) return;                       // «пока без группы»
+        const sec = o.dataset.section || '';
+        // Группа без направления подходит к любому абонементу.
+        const fits = !want || !sec || sec === want;
+        o.hidden = !fits;
+        o.disabled = !fits;
+        if (fits) shown += 1;
+      });
+      const cur = groupSel.selectedOptions[0];
+      if (cur && cur.value && cur.hidden) groupSel.value = '';
+      if (groupHint) {
+        groupHint.textContent = shown
+          ? 'Показаны группы выбранного направления. Если расписание ещё не '
+            + 'решили — оставьте «пока без группы», записать можно позже.'
+          : 'У этого направления пока нет групп — создайте её в разделе «Группы».';
+      }
+    }
+    if (sectionSel) sectionSel.addEventListener('change', syncGroups);
 
     // Дата начала и галочка «с 1 посещения» спорят друг с другом:
     // выставили дату — галочку снимаем, вернули галочку — дату чистим.

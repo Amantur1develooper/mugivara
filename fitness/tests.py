@@ -560,3 +560,481 @@ class MemberDeleteTests(TestCase):
                             {"q": "Каримов"}).content.decode()
         self.assertIn("Каримов", h)
         self.assertIn("скрыт", h)
+
+
+# ── СТАТИСТИКА ПО НАПРАВЛЕНИЯМ ──────────────────────────────────────────────
+
+from datetime import datetime
+
+from fitness import stats as fit_stats
+from fitness.models import Payment, Visit
+
+
+class SectionStatsTests(TestCase):
+    """«Сколько на ММА» — это два разных числа, и их нельзя путать."""
+
+    def setUp(self):
+        self.club = make_club()
+        self.today = timezone.localdate()
+        self.mma = Section.objects.create(club=self.club, name="ММА", sort_order=1)
+        self.box = Section.objects.create(club=self.club, name="Бокс", sort_order=2)
+        self.empty = Section.objects.create(club=self.club, name="Борьба", sort_order=3)
+
+        self.plan_mma = MembershipPlan.objects.create(
+            club=self.club, name="ММА месяц", visits_number=0,
+            validity_days=30, price=3000, section=self.mma)
+        self.plan_box = MembershipPlan.objects.create(
+            club=self.club, name="Бокс месяц", visits_number=0,
+            validity_days=30, price=2000, section=self.box)
+
+        self.g_mma = TrainingGroup.objects.create(
+            club=self.club, name="вечер", section=self.mma, capacity=10)
+        self.g_box = TrainingGroup.objects.create(
+            club=self.club, name="утро", section=self.box, capacity=8)
+
+    def member(self, name, plan, section, *, group=None,
+               last_visit_days=None, is_active=True):
+        m = Member.objects.create(club=self.club, full_name=name)
+        Membership.objects.create(member=m, plan=plan, section=section,
+                                  price=plan.price, is_active=is_active)
+        if group:
+            GroupMember.objects.create(group=group, member=m)
+        if last_visit_days is not None:
+            Visit.objects.create(
+                club=self.club, member=m, success=True,
+                visit_time=timezone.now() - timedelta(days=last_visit_days))
+        return m
+
+    def rows(self, **kw):
+        return {r["name"]: r for r in fit_stats.by_section(self.club, **kw)}
+
+    # ── записан против ходит ──
+
+    def test_sold_counts_active_memberships(self):
+        self.member("А", self.plan_mma, self.mma)
+        self.member("Б", self.plan_mma, self.mma)
+        self.member("В", self.plan_box, self.box)
+        r = self.rows()
+        self.assertEqual(r["ММА"]["sold"], 2)
+        self.assertEqual(r["Бокс"]["sold"], 1)
+
+    def test_closed_membership_is_not_counted(self):
+        self.member("Ушёл", self.plan_mma, self.mma, is_active=False)
+        self.assertEqual(self.rows()["ММА"]["sold"], 0)
+
+    def test_who_stopped_coming_is_separated(self):
+        """51 продан и 20 ходит — ради этой разницы всё и считается."""
+        self.member("Ходит", self.plan_mma, self.mma, last_visit_days=3)
+        self.member("Пропал", self.plan_mma, self.mma, last_visit_days=45)
+        self.member("Ни разу", self.plan_mma, self.mma)
+        r = self.rows()["ММА"]
+        self.assertEqual(r["sold"], 3)
+        self.assertEqual(r["alive"], 1)
+        self.assertEqual(r["stale"], 2)
+        self.assertEqual(r["alive_pct"], 33)
+
+    def test_visit_on_the_edge_of_the_window_still_counts(self):
+        self.member("Край", self.plan_mma, self.mma,
+                    last_visit_days=fit_stats.STALE_DAYS - 1)
+        self.assertEqual(self.rows()["ММА"]["stale"], 0)
+
+    # ── группы ──
+
+    def test_groups_and_places(self):
+        self.member("А", self.plan_mma, self.mma, group=self.g_mma)
+        self.member("Б", self.plan_mma, self.mma, group=self.g_mma)
+        r = self.rows()["ММА"]
+        self.assertEqual(r["groups"], 1)
+        self.assertEqual(r["in_groups"], 2)
+        self.assertEqual(r["capacity"], 10)
+        self.assertEqual(r["fill"], 20)
+
+    def test_member_who_left_the_group_is_not_counted(self):
+        m = self.member("Ушёл", self.plan_mma, self.mma, group=self.g_mma)
+        link = m.group_links.first()
+        link.is_active = False
+        link.save(update_fields=["is_active"])
+        self.assertEqual(self.rows()["ММА"]["in_groups"], 0)
+
+    def test_sold_and_in_groups_are_different_numbers(self):
+        """Абонемент есть, а в группу не записан — обычное дело."""
+        self.member("В группе", self.plan_mma, self.mma, group=self.g_mma)
+        self.member("Сам по себе", self.plan_mma, self.mma)
+        r = self.rows()["ММА"]
+        self.assertEqual(r["sold"], 2)
+        self.assertEqual(r["in_groups"], 1)
+
+    # ── период ──
+
+    def test_visits_and_revenue_use_the_period(self):
+        m = self.member("А", self.plan_mma, self.mma)
+        ms = m.memberships.first()
+        Visit.objects.create(club=self.club, member=m, membership=ms,
+                             success=True, visit_time=timezone.now())
+        Payment.objects.create(club=self.club, member=m, membership=ms, amount=3000)
+        r = self.rows(start=self.today, end=self.today)["ММА"]
+        self.assertEqual(r["visits"], 1)
+        self.assertEqual(r["revenue"], 3000)
+
+    def test_outside_the_period_nothing_is_counted(self):
+        m = self.member("А", self.plan_mma, self.mma)
+        ms = m.memberships.first()
+        Visit.objects.create(club=self.club, member=m, membership=ms,
+                             success=True, visit_time=timezone.now())
+        day = self.today - timedelta(days=10)
+        r = self.rows(start=day, end=day)["ММА"]
+        self.assertEqual(r["visits"], 0)
+
+    def test_without_a_period_visits_and_money_stay_zero(self):
+        """Страница групп период не спрашивает — колонки просто пустые."""
+        m = self.member("А", self.plan_mma, self.mma)
+        Visit.objects.create(club=self.club, member=m,
+                             membership=m.memberships.first(),
+                             success=True, visit_time=timezone.now())
+        self.assertEqual(self.rows()["ММА"]["visits"], 0)
+
+    # ── края ──
+
+    def test_empty_section_is_still_shown(self):
+        """Направление без клиентов — это тоже ответ: не продаётся."""
+        self.assertIn("Борьба", self.rows())
+        self.assertEqual(self.rows()["Борьба"]["sold"], 0)
+
+    def test_no_section_bucket_appears_only_when_needed(self):
+        self.assertNotIn("Без направления", self.rows())
+        plan = MembershipPlan.objects.create(
+            club=self.club, name="Зал", visits_number=0,
+            validity_days=30, price=1000)
+        self.member("Ничей", plan, None)
+        self.assertIn("Без направления", self.rows())
+
+    def test_no_section_bucket_is_last(self):
+        plan = MembershipPlan.objects.create(
+            club=self.club, name="Зал", visits_number=0,
+            validity_days=30, price=1000)
+        for i in range(5):
+            self.member(f"Ничей{i}", plan, None)
+        self.member("А", self.plan_mma, self.mma)
+        names = [r["name"] for r in fit_stats.by_section(self.club)]
+        self.assertEqual(names[-1], "Без направления")
+
+    def test_busiest_section_comes_first(self):
+        self.member("А", self.plan_box, self.box)
+        self.member("Б", self.plan_box, self.box)
+        self.member("В", self.plan_mma, self.mma)
+        self.assertEqual([r["name"] for r in fit_stats.by_section(self.club)][0],
+                         "Бокс")
+
+    def test_another_club_does_not_leak_in(self):
+        other = FitnessClub.objects.create(name="Соседи", slug="sosedi")
+        sec = Section.objects.create(club=other, name="ММА")
+        plan = MembershipPlan.objects.create(
+            club=other, name="ММА", visits_number=0, validity_days=30,
+            price=1, section=sec)
+        m = Member.objects.create(club=other, full_name="Чужой")
+        Membership.objects.create(member=m, plan=plan, section=sec, price=1)
+        self.assertEqual(self.rows()["ММА"]["sold"], 0)
+
+    def test_totals_add_up(self):
+        self.member("А", self.plan_mma, self.mma, group=self.g_mma,
+                    last_visit_days=2)
+        self.member("Б", self.plan_box, self.box, group=self.g_box,
+                    last_visit_days=90)
+        t = fit_stats.totals(fit_stats.by_section(self.club))
+        self.assertEqual(t["sold"], 2)
+        self.assertEqual(t["alive"], 1)
+        self.assertEqual(t["stale"], 1)
+        self.assertEqual(t["in_groups"], 2)
+        self.assertEqual(t["groups"], 2)
+        self.assertEqual(t["alive_pct"], 50)
+
+
+class SectionStatsOnScreenTests(TestCase):
+    """Цифры должны доезжать до экранов, а не только до функции."""
+
+    def setUp(self):
+        self.club = make_club()
+        self.mma = Section.objects.create(club=self.club, name="ММА")
+        plan = MembershipPlan.objects.create(
+            club=self.club, name="ММА месяц", visits_number=0,
+            validity_days=30, price=3000, section=self.mma)
+        g = TrainingGroup.objects.create(club=self.club, name="вечер",
+                                         section=self.mma, capacity=10)
+        m = Member.objects.create(club=self.club, full_name="Боец")
+        Membership.objects.create(member=m, plan=plan, section=self.mma, price=3000)
+        GroupMember.objects.create(group=g, member=m)
+
+        user = get_user_model().objects.create_user("admin_fit", password="x" * 12)
+        ClubStaff.objects.create(user=user, club=self.club,
+                                 role=ClubStaff.Role.ADMIN)
+        self.client.force_login(user)
+
+    def test_reports_show_the_section(self):
+        h = self.client.get(reverse("fitness_dash:reports",
+                                    args=[self.club.id])).content.decode()
+        self.assertIn("По направлениям", h)
+        self.assertIn("ММА", h)
+
+    def test_groups_page_shows_the_section_summary(self):
+        h = self.client.get(reverse("fitness_dash:groups",
+                                    args=[self.club.id])).content.decode()
+        self.assertIn("По направлениям", h)
+        self.assertIn("в группах", h)
+
+
+# ── УДАЛЕНИЕ АБОНЕМЕНТА С ОБЪЯСНИТЕЛЬНОЙ ────────────────────────────────────
+
+from fitness.models import Installment, MembershipDeletion
+
+
+class DeleteMembershipTests(TestCase):
+    """Абонемент сносится только с объяснительной, и след остаётся."""
+
+    def setUp(self):
+        self.club = make_club()
+        self.today = timezone.localdate()
+        self.sec = Section.objects.create(club=self.club, name="Бокс")
+        self.plan = MembershipPlan.objects.create(
+            club=self.club, name="Бокс месяц", visits_number=0,
+            validity_days=30, price=3000, section=self.sec)
+        self.member = Member.objects.create(club=self.club, full_name="Дубль Дублев")
+        self.ms = Membership.objects.create(
+            member=self.member, plan=self.plan, section=self.sec,
+            price=3000, paid_amount=3000, debt_amount=0)
+
+        self.admin = get_user_model().objects.create_user("adm", password="x" * 12)
+        ClubStaff.objects.create(user=self.admin, club=self.club,
+                                 role=ClubStaff.Role.ADMIN)
+
+    def kill(self, reason, user=None):
+        self.client.force_login(user or self.admin)
+        return self.client.post(
+            reverse("fitness_dash:membership_action",
+                    args=[self.club.id, self.ms.id]),
+            {"action": "delete", "reason": reason}, follow=True)
+
+    # ── объяснительная ──
+
+    def test_four_words_are_required(self):
+        r = self.kill("дубль")
+        self.assertTrue(Membership.objects.filter(id=self.ms.id).exists())
+        self.assertContains(r, "хотя бы 4 слова")
+
+    def test_three_words_are_not_enough(self):
+        self.kill("пробили дважды ошибка")
+        self.assertTrue(Membership.objects.filter(id=self.ms.id).exists())
+
+    def test_four_words_delete_it(self):
+        self.kill("пробили дважды по ошибке")
+        self.assertFalse(Membership.objects.filter(id=self.ms.id).exists())
+
+    def test_empty_reason_is_refused(self):
+        self.kill("   ")
+        self.assertTrue(Membership.objects.filter(id=self.ms.id).exists())
+
+    def test_punctuation_is_not_a_word(self):
+        """«дубль - - -» это одно слово, а не четыре."""
+        self.kill("дубль - - -")
+        self.assertTrue(Membership.objects.filter(id=self.ms.id).exists())
+
+    def test_counting_matches_the_service(self):
+        self.assertEqual(len(services.reason_words("пробили дважды по ошибке")), 4)
+        self.assertEqual(len(services.reason_words("дубль - - -")), 1)
+        self.assertEqual(len(services.reason_words("")), 0)
+
+    # ── след ──
+
+    def test_the_record_keeps_everything(self):
+        Visit.objects.create(club=self.club, member=self.member,
+                             membership=self.ms, success=True)
+        Payment.objects.create(club=self.club, member=self.member,
+                               membership=self.ms, amount=3000)
+        self.kill("пробили дважды по ошибке кассира")
+
+        rec = MembershipDeletion.objects.get()
+        self.assertEqual(rec.member_name, "Дубль Дублев")
+        self.assertEqual(rec.plan_name, "Бокс месяц")
+        self.assertEqual(rec.section_name, "Бокс")
+        self.assertEqual(rec.price, 3000)
+        self.assertEqual(rec.paid_amount, 3000)
+        self.assertEqual(rec.visits_count, 1)
+        self.assertEqual(rec.payments_sum, 3000)
+        self.assertEqual(rec.deleted_by, self.admin)
+        self.assertIn("пробили дважды по ошибке", rec.reason)
+
+    def test_record_survives_deleting_the_member(self):
+        """Имя храним строкой — запись должна читаться и потом."""
+        self.kill("пробили дважды по ошибке")
+        self.member.delete()
+        rec = MembershipDeletion.objects.get()
+        self.assertIsNone(rec.member_id)
+        self.assertEqual(rec.member_name, "Дубль Дублев")
+
+    def test_nothing_is_written_when_refused(self):
+        self.kill("мало")
+        self.assertEqual(MembershipDeletion.objects.count(), 0)
+
+    # ── деньги и история ──
+
+    def test_payments_and_visits_survive(self):
+        """Выручка клуба не должна проседать от удаления абонемента."""
+        Visit.objects.create(club=self.club, member=self.member,
+                             membership=self.ms, success=True)
+        Payment.objects.create(club=self.club, member=self.member,
+                               membership=self.ms, amount=3000)
+        self.kill("пробили дважды по ошибке")
+        self.assertEqual(Payment.objects.filter(club=self.club).count(), 1)
+        self.assertEqual(Visit.objects.filter(club=self.club).count(), 1)
+        self.assertIsNone(Payment.objects.get().membership_id)
+        self.assertIsNone(Visit.objects.get().membership_id)
+
+    def test_answer_warns_about_the_money(self):
+        Payment.objects.create(club=self.club, member=self.member,
+                               membership=self.ms, amount=3000)
+        r = self.kill("пробили дважды по ошибке")
+        self.assertContains(r, "остались в выручке клуба")
+
+    def test_installments_go_with_it(self):
+        Installment.objects.create(membership=self.ms, amount=1500,
+                                   due_date=self.today)
+        self.kill("пробили дважды по ошибке")
+        self.assertEqual(Installment.objects.count(), 0)
+
+    # ── кто может ──
+
+    def test_cashier_cannot_delete(self):
+        kassir = get_user_model().objects.create_user("kas", password="x" * 12)
+        ClubStaff.objects.create(user=kassir, club=self.club,
+                                 role=ClubStaff.Role.CASHIER)
+        self.kill("пробили дважды по ошибке", user=kassir)
+        self.assertTrue(Membership.objects.filter(id=self.ms.id).exists())
+
+    def test_form_is_hidden_from_the_cashier(self):
+        kassir = get_user_model().objects.create_user("kas2", password="x" * 12)
+        ClubStaff.objects.create(user=kassir, club=self.club,
+                                 role=ClubStaff.Role.CASHIER)
+        self.client.force_login(kassir)
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])).content.decode()
+        self.assertNotIn('value="delete"', h)
+
+    def test_admin_sees_the_form(self):
+        self.client.force_login(self.admin)
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])).content.decode()
+        self.assertIn("Удалить абонемент", h)
+        self.assertIn('name="reason"', h)
+
+    def test_other_club_membership_is_untouchable(self):
+        other = FitnessClub.objects.create(name="Соседи", slug="sosedi-del")
+        plan = MembershipPlan.objects.create(club=other, name="П", visits_number=0,
+                                             validity_days=30, price=1)
+        m = Member.objects.create(club=other, full_name="Чужой")
+        alien = Membership.objects.create(member=m, plan=plan, price=1)
+        self.client.force_login(self.admin)
+        r = self.client.post(
+            reverse("fitness_dash:membership_action", args=[self.club.id, alien.id]),
+            {"action": "delete", "reason": "пробили дважды по ошибке"})
+        self.assertEqual(r.status_code, 404)
+        self.assertTrue(Membership.objects.filter(id=alien.id).exists())
+
+    def test_report_shows_the_deletion(self):
+        self.kill("пробили дважды по ошибке кассира")
+        h = self.client.get(reverse("fitness_dash:reports",
+                                    args=[self.club.id])).content.decode()
+        self.assertIn("Удалённые абонементы", h)
+        self.assertIn("Дубль Дублев", h)
+        self.assertIn("Бокс месяц", h)
+        self.assertIn("пробили дважды по ошибке кассира", h)
+        self.assertIn("adm", h)
+
+    def test_report_is_silent_when_nothing_was_deleted(self):
+        self.client.force_login(self.admin)
+        h = self.client.get(reverse("fitness_dash:reports",
+                                    args=[self.club.id])).content.decode()
+        self.assertNotIn("Удалённые абонементы", h)
+
+    def test_deletion_outside_the_period_is_not_listed(self):
+        self.kill("пробили дважды по ошибке")
+        day = self.today - timedelta(days=30)
+        h = self.client.get(reverse("fitness_dash:reports", args=[self.club.id]),
+                            {"from": day.isoformat(), "to": day.isoformat()}
+                            ).content.decode()
+        self.assertNotIn("Дубль Дублев", h)
+
+
+# ── ЗАПИСЬ В ГРУППУ ПРЯМО ПРИ ПРОДАЖЕ ───────────────────────────────────────
+
+class SellIntoGroupTests(TestCase):
+    """Продали абонемент — тут же записали в группу своего направления."""
+
+    def setUp(self):
+        self.club = make_club()
+        self.kick = Section.objects.create(club=self.club, name="Кикбоксинг")
+        self.sambo = Section.objects.create(club=self.club, name="Боевое самбо")
+        self.plan = MembershipPlan.objects.create(
+            club=self.club, name="Кикбоксинг 12", visits_number=12,
+            validity_days=30, price=2000, section=self.kick)
+        self.g_kick = TrainingGroup.objects.create(
+            club=self.club, name="вечер", section=self.kick)
+        self.g_sambo = TrainingGroup.objects.create(
+            club=self.club, name="вечер", section=self.sambo)
+        self.g_any = TrainingGroup.objects.create(club=self.club, name="общая")
+
+        self.member = Member.objects.create(club=self.club, full_name="Новичок")
+        user = get_user_model().objects.create_user("kas_sell", password="x" * 12)
+        ClubStaff.objects.create(user=user, club=self.club,
+                                 role=ClubStaff.Role.CASHIER)
+        self.client.force_login(user)
+
+    def sell(self, **extra):
+        data = {"plan_id": self.plan.id, "price": "2000", "paid": "2000",
+                "method": "cash", "section": self.kick.id}
+        data.update(extra)
+        return self.client.post(
+            reverse("fitness_dash:membership_sell",
+                    args=[self.club.id, self.member.id]), data, follow=True)
+
+    def groups_of(self):
+        return sorted(l.group.name for l in
+                      self.member.group_links.filter(is_active=True)
+                      .select_related("group"))
+
+    def test_sold_into_the_chosen_group(self):
+        r = self.sell(group=self.g_kick.id)
+        self.assertEqual(self.groups_of(), ["вечер"])
+        self.assertContains(r, "Записан в группу")
+
+    def test_without_a_group_nothing_is_written(self):
+        self.sell(group="")
+        self.assertEqual(self.groups_of(), [])
+
+    def test_membership_is_sold_even_if_the_group_is_bogus(self):
+        """Продажа важнее записи: деньги приняли — абонемент должен быть."""
+        other = FitnessClub.objects.create(name="Чужой", slug="chuzhoy-sell")
+        alien = TrainingGroup.objects.create(club=other, name="чужая")
+        r = self.sell(group=alien.id)
+        self.assertTrue(self.member.memberships.exists())
+        self.assertEqual(self.groups_of(), [])
+        self.assertContains(r, "в группу записать не удалось")
+
+    def test_returning_member_reuses_the_same_link(self):
+        GroupMember.objects.create(group=self.g_kick, member=self.member,
+                                   is_active=False)
+        self.sell(group=self.g_kick.id)
+        self.assertEqual(self.member.group_links.count(), 1)
+        self.assertEqual(self.groups_of(), ["вечер"])
+
+    # ── форма ──
+
+    def test_form_offers_groups_with_their_section(self):
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])
+                            ).content.decode()
+        self.assertIn('name="group"', h)
+        self.assertIn("Записать в группу", h)
+        # у каждой группы проставлено направление — по нему фильтрует JS
+        self.assertIn(f'data-section="{self.kick.id}"', h)
+        self.assertIn(f'data-section="{self.sambo.id}"', h)
+        # группа без направления — с пустым значением
+        self.assertIn('data-section=""', h)

@@ -750,6 +750,19 @@ def membership_sell(request, club, staff, member_id):
         tail = f" · скидка{named} {ms.discount_amount:.0f} сом ({share}%)"
     if ms.debt_amount:
         tail += f" · долг {ms.debt_amount:.0f} сом"
+    # Запись в группу прямо с продажи. Раньше это был отдельный заход
+    # через карточку группы, и половину забывали: абонемент на кикбоксинг
+    # есть, а в списках группы человека нет.
+    group_id = _int(request.POST.get("group"))
+    if group_id:
+        group = club.training_groups.filter(id=group_id, is_active=True).first()
+        if group:
+            _join_group(group, member)
+            tail += f". Записан в группу «{group.title}»"
+        else:
+            messages.warning(request, "Группу не нашёл — абонемент продан, "
+                                      "но в группу записать не удалось.")
+
     messages.success(request, f"Абонемент продан, {note}{tail}")
     return redirect("fitness_dash:member_detail", club_id=club.id, member_id=member.id)
 
@@ -879,6 +892,17 @@ def membership_action(request, club, staff, membership_id):
                 messages.success(request, "Абонемент изменён: " + "; ".join(changed))
             else:
                 messages.info(request, "Ничего не изменилось")
+    elif action == "delete" and staff.role == ADMIN:
+        # Удаление денежной записи — не рядовая кнопка: требуем
+        # объяснительную и храним её. Проверку слов делает сервис, здесь
+        # только передаём текст и показываем ответ.
+        member_id = ms.member_id
+        ok, msg = services.delete_membership(
+            ms, request.POST.get("reason"), actor=request.user)
+        (messages.success if ok else messages.error)(request, msg)
+        if ok:
+            return redirect("fitness_dash:member_detail",
+                            club_id=club.id, member_id=member_id)
     elif action == "close" and staff.role == ADMIN:
         ms.is_active = False
         ms.save(update_fields=["is_active", "updated_at"])
@@ -1117,8 +1141,12 @@ def groups(request, club, staff):
     for g in rows:
         g.fill = min(100, round(g.people / g.capacity * 100)) if g.capacity else 0
 
+    # Сводка по направлениям над списком: группы одного направления
+    # стоят вперемешку, и сложить их глазами — отдельная работа.
+    from fitness import stats as fit_stats
     return render(request, "fitness/dash/groups.html",
                   _ctx(club, staff, rows=rows,
+                       by_section=fit_stats.by_section(club),
                        total_people=sum(g.people for g in rows),
                        sections=club.sections.filter(is_active=True),
                        trainers=club.trainers.filter(is_active=True),
@@ -1588,6 +1616,23 @@ def reports(request, club, staff):
                                                   created_at__date__lte=end).count(),
                 debts=Membership.objects.filter(member__club=club, debt_amount__gt=0)
                       .aggregate(s=Sum("debt_amount"))["s"] or 0)
+
+    # Удалённые абонементы за период: кто, что и почему снёс. Удаление
+    # денежной записи не должно теряться — в сводках его и ищут.
+    from fitness.models import MembershipDeletion
+    data["deleted"] = (MembershipDeletion.objects
+                       .filter(club=club, created_at__date__gte=start,
+                               created_at__date__lte=end)
+                       .select_related("deleted_by", "member"))
+    data["deleted_sum"] = (data["deleted"].aggregate(s=Sum("price"))["s"] or 0)
+
+    # Направления: сколько продано, сколько из них реально ходит и
+    # сколько эта секция приносит. Отдельно от денег клуба — владельцу
+    # надо видеть, какое направление кормит, а какое держат из вежливости.
+    from fitness import stats as fit_stats
+    data["by_section"] = fit_stats.by_section(club, start, end)
+    data["section_totals"] = fit_stats.totals(data["by_section"])
+    data["stale_days"] = fit_stats.STALE_DAYS
 
     # Загрузка тренеров: сколько провели, сколько не пришло. Без этого
     # нельзя понять, кто из тренеров держит клиентов, а кто теряет.

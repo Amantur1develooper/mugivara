@@ -175,6 +175,19 @@
   .ms-grid .fc-input { width: 100%; padding: 7px 9px; font-size: 12.5px; }
   .ms-note { font-size: 11.5px; color: var(--muted); margin: 9px 0 0; line-height: 1.45; }
   @media (max-width: 520px) { .ms-grid { grid-template-columns: 1fr; } }
+  /* Удаление абонемента: отдельная шторка, красным и всегда закрытая. */
+  .ms-del > summary { color: #b91c1c; }
+  .ms-del[open] > summary { color: #b91c1c; }
+  .ms-del textarea { width: 100%; resize: vertical; min-height: 54px; }
+  .ms-del label { display: block; font-size: 12px; color: var(--muted);
+                  margin: 10px 0 4px; }
+  .ms-del-row { display: flex; align-items: center; gap: 10px;
+                flex-wrap: wrap; margin-top: 10px; }
+  .ms-del-hint { font-size: 11.5px; color: var(--muted); }
+  .ms-del-hint.ok { color: #059669; font-weight: 600; }
+  .fc-btn.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .fc-btn.danger:hover:not(:disabled) { background: #b91c1c; border-color: #b91c1c; }
+  .fc-btn.danger:disabled { opacity: .45; cursor: not-allowed; }
 </style>
 
 <div class="mc">
@@ -551,6 +564,42 @@
                   <button class="fc-btn small" type="submit" style="margin-top:10px">Сохранить</button>
                 </form>
               </details>
+
+              {% if is_admin %}
+              {% comment %}
+                Удаление отдельной шторкой и всегда закрыто: это не
+                правка, а снос денежной записи. Кнопка оживает, только
+                когда написана объяснительная — её хранят, и спрашивают
+                обычно через месяц.
+              {% endcomment %}
+              <details class="ms-edit ms-del">
+                <summary>Удалить абонемент</summary>
+                <form method="post"
+                      action="{% url 'fitness_dash:membership_action' club.id ms.id %}"
+                      data-del-form>
+                  {% csrf_token %}
+                  <input type="hidden" name="action" value="delete">
+                  <p class="ms-note">
+                    Абонемент исчезнет из карточки совсем.
+                    {% if ms.paid_amount %}Платежи ({{ ms.paid_amount|floatformat:0 }} сом)
+                      и приходы в зал останутся в отчётах клуба, но перестанут
+                      относиться к направлению «{% if ms.section %}{{ ms.section.name }}{% else %}без направления{% endif %}».{% endif %}
+                    Если это не дубль, а ошибка в тарифе или направлении —
+                    закройте это окно и поправьте выше, не удаляя.
+                  </p>
+                  <label for="rsn-{{ ms.id }}">Почему удаляете</label>
+                  <textarea class="fc-input" id="rsn-{{ ms.id }}" name="reason" rows="2"
+                            data-del-reason
+                            placeholder="например: пробили дважды по ошибке"></textarea>
+                  <div class="ms-del-row">
+                    <button class="fc-btn small danger" type="submit" data-del-go disabled>
+                      Удалить абонемент
+                    </button>
+                    <span class="ms-del-hint" data-del-hint>нужно ещё 4 слова</span>
+                  </div>
+                </form>
+              </details>
+              {% endif %}
               {% endif %}
             </div>
           </details>
@@ -833,5 +882,59 @@
       bar.style.width = part + '%';
     });
   })();
+</script>
+<script>
+/* Объяснительная при удалении абонемента: кнопка оживает с четвёртого
+   слова. Считаем ровно так же, как сервер, — иначе кнопка загорится, а
+   форма вернётся с отказом. Словом считаем всё, где есть буква или
+   цифра. Проверка на сервере остаётся главной: это подсказка, не защита. */
+(function () {
+  var MIN = 4;
+
+  function words(text) {
+    // \p{L}/\p{N}, а не \w: в JavaScript \w — только латиница, и на
+    // русской объяснительной счётчик показывал ноль слов, из-за чего
+    // кнопка не оживала вообще. Python-сторона считает по Unicode, так
+    // что тесты это пропускали — поймалось только на экране.
+    return (text || "").trim().split(/\s+/)
+      .filter(function (w) { return /[\p{L}\p{N}]/u.test(w); });
+  }
+
+  function plural(n) {
+    var ten = n % 100, one = n % 10;
+    if (ten > 10 && ten < 20) return "слов";
+    if (one === 1) return "слово";
+    if (one > 1 && one < 5) return "слова";
+    return "слов";
+  }
+
+  document.addEventListener("input", function (e) {
+    var area = e.target.closest("[data-del-reason]");
+    if (!area) return;
+    var form = area.closest("[data-del-form]");
+    if (!form) return;
+    var left = MIN - words(area.value).length;
+    var btn = form.querySelector("[data-del-go]");
+    var hint = form.querySelector("[data-del-hint]");
+    btn.disabled = left > 0;
+    if (left > 0) {
+      hint.textContent = "нужно ещё " + left + " " + plural(left);
+      hint.classList.remove("ok");
+    } else {
+      hint.textContent = "можно удалять";
+      hint.classList.add("ok");
+    }
+  });
+
+  /* Последняя остановка перед сносом: подтверждение руками. */
+  document.addEventListener("submit", function (e) {
+    var form = e.target.closest("[data-del-form]");
+    if (!form) return;
+    if (!confirm("Удалить этот абонемент? Отменить будет нельзя — "
+                 + "останется только запись с вашей объяснительной.")) {
+      e.preventDefault();
+    }
+  });
+})();
 </script>
 {% endblock %}

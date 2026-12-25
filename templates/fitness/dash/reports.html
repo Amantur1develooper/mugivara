@@ -104,6 +104,125 @@
 </div>
 {% endif %}
 
+{% comment %}
+  Удалённые абонементы. Удаление денежной записи — то, что ищут
+  постфактум и обычно в спешке: «куда делся абонемент, его же продали».
+  Поэтому список лежит в сводках, с объяснительной и фамилией того, кто
+  удалил, а не только в телеграме.
+{% endcomment %}
+{% if deleted %}
+<div class="fc-card">
+  <div class="fc-card-t">
+    Удалённые абонементы · {{ deleted|length }}
+    {% if deleted_sum %}<span class="fc-chip">на {{ deleted_sum|floatformat:0 }} сом</span>{% endif %}
+  </div>
+  <div class="fc-list">
+    {% for d in deleted %}
+      <div class="fc-row">
+        <div class="fc-row-main">
+          <div class="fc-row-name" style="font-size:13.5px">
+            {{ d.member_name }} — {{ d.plan_name }}
+            {% if d.section_name %}· {{ d.section_name }}{% endif %}
+          </div>
+          <div class="fc-row-sub">
+            {{ d.created_at|date:"d.m.Y H:i" }}
+            {% if d.deleted_by %}· {{ d.deleted_by.get_full_name|default:d.deleted_by.username }}{% endif %}
+            <br>цена {{ d.price|floatformat:0 }} сом
+            {% if d.paid_amount %}· оплачено {{ d.paid_amount|floatformat:0 }}{% endif %}
+            {% if d.debt_amount %}· долг {{ d.debt_amount|floatformat:0 }}{% endif %}
+            {% if d.visits_count %}· приходов было {{ d.visits_count }}{% endif %}
+            <br><span class="del-why">{{ d.reason }}</span>
+          </div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="fc-sub" style="margin-top:8px">
+    Платежи по этим абонементам остались в выручке клуба — пропала только
+    привязка к абонементу, поэтому в разбивке по направлениям ниже эти
+    деньги уходят в «Без направления».
+  </div>
+</div>
+
+<style>
+  .del-why { color: var(--text2); font-style: italic; }
+</style>
+{% endif %}
+
+{% comment %}
+  Направления. Главная пара чисел — «продано» и «ходят»: они расходятся
+  сильно, и одно без другого вводит в заблуждение. Третье число —
+  сколько человек пропало: это список, по которому звонят.
+{% endcomment %}
+<div class="fc-card">
+  <div class="fc-card-t">По направлениям</div>
+  <div class="fc-list">
+    {% for r in by_section %}
+      <div class="fc-row sec-row">
+        <div class="fc-row-main">
+          <div class="fc-row-name" style="font-size:13.5px">
+            {% if r.icon %}{{ r.icon }} {% endif %}{{ r.name }}
+          </div>
+          <div class="fc-row-sub">
+            ходят <b>{{ r.alive }}</b> из {{ r.sold }}
+            {% if r.stale %}· <span class="sec-stale">пропали {{ r.stale }}</span>{% endif %}
+            {% if r.groups %}<br>групп {{ r.groups }} · в них {{ r.in_groups }}
+              {% if r.capacity %}из {{ r.capacity }} мест{% endif %}{% endif %}
+            <br>приходов {{ r.visits }} · {{ r.revenue|floatformat:0 }} сом
+          </div>
+          {% if r.capacity %}
+          <div class="sec-bar"><i style="width:{{ r.fill }}%"></i></div>
+          {% endif %}
+        </div>
+        <div class="fc-row-right">
+          {% if r.sold %}
+            {% if r.alive_pct >= 70 %}<span class="fc-chip ok">{{ r.alive_pct }}%</span>
+            {% elif r.alive_pct >= 40 %}<span class="fc-chip warn">{{ r.alive_pct }}%</span>
+            {% else %}<span class="fc-chip bad">{{ r.alive_pct }}%</span>{% endif %}
+          {% else %}<span class="fc-chip">нет продаж</span>{% endif %}
+        </div>
+      </div>
+    {% empty %}
+      <div class="fc-empty">
+        Направления не заведены. Добавьте их в настройках клуба — тогда
+        будет видно, какое из них кормит зал.
+      </div>
+    {% endfor %}
+  </div>
+
+  {% if by_section %}
+  <div class="fc-row" style="border-top:1px solid var(--border);margin-top:6px;padding-top:10px">
+    <div class="fc-row-main">
+      <div class="fc-row-name" style="font-size:13.5px">Итого</div>
+      <div class="fc-row-sub">
+        ходят {{ section_totals.alive }} из {{ section_totals.sold }} ·
+        групп {{ section_totals.groups }} ·
+        приходов {{ section_totals.visits }} ·
+        {{ section_totals.revenue|floatformat:0 }} сом
+      </div>
+    </div>
+    <div class="fc-row-right">
+      <span class="fc-chip">{{ section_totals.alive_pct }}%</span>
+    </div>
+  </div>
+  {% endif %}
+
+  <div class="fc-sub" style="margin-top:8px">
+    <b>Продано</b> — действующих абонементов на направление.
+    <b>Ходят</b> — из них те, кто приходил за последние {{ stale_days }} дн.;
+    процент справа — их доля. Остальные числятся, но в зале их нет —
+    это и есть те, кому стоит позвонить.<br>
+    Выручка считается по платежам, привязанным к абонементу направления.
+  </div>
+</div>
+
+<style>
+  .sec-bar { height: 5px; border-radius: 4px; background: var(--border);
+             overflow: hidden; margin-top: 7px; max-width: 260px; }
+  .sec-bar i { display: block; height: 100%; background: var(--accent); }
+  .sec-stale { color: #dc2626; font-weight: 600; }
+</style>
+
 <div class="fc-card">
   <div class="fc-card-t">Загрузка тренеров</div>
   <div class="fc-list">

@@ -1004,3 +1004,57 @@ class ClassBooking(TimeStampedModel):
             return self.member.full_name
         return self.client_name or self.phone or "Гость"
 
+
+
+class MembershipDeletion(TimeStampedModel):
+    """След от удалённого абонемента: что было и почему убрали.
+
+    Абонемент — денежная запись. Удалять её бесследно нельзя: через
+    месяц никто не вспомнит, почему у клиента пропал проданный
+    абонемент, а платежи по нему в выручке клуба остались. Поэтому
+    перед удалением сюда складывается слепок и объяснительная.
+
+    Объяснительная тут и живёт. Слать её только в телеграм было бы
+    самообманом: чат настроен не у каждого зала, а спрашивают всегда
+    постфактум.
+    """
+    club   = models.ForeignKey(FitnessClub, on_delete=models.CASCADE,
+                               related_name="membership_deletions")
+    # Клиента могли удалить следом — имя храним строкой, чтобы запись
+    # оставалась читаемой и после этого.
+    member = models.ForeignKey(Member, null=True, blank=True,
+                               on_delete=models.SET_NULL,
+                               related_name="membership_deletions")
+    member_name  = models.CharField("Клиент", max_length=200)
+    plan_name    = models.CharField("Тариф", max_length=200)
+    section_name = models.CharField("Направление", max_length=150,
+                                    blank=True, default="")
+
+    start_date = models.DateField("Начало", null=True, blank=True)
+    end_date   = models.DateField("Окончание", null=True, blank=True)
+    sold_on    = models.DateField("Продан", null=True, blank=True)
+
+    price           = models.DecimalField("Цена", max_digits=10, decimal_places=0, default=0)
+    discount_amount = models.DecimalField("Скидка", max_digits=10, decimal_places=0, default=0)
+    paid_amount     = models.DecimalField("Оплачено", max_digits=10, decimal_places=0, default=0)
+    debt_amount     = models.DecimalField("Долг", max_digits=10, decimal_places=0, default=0)
+
+    # Что осталось висеть без абонемента: по этим числам видно, насколько
+    # удаление затронуло отчёты.
+    visits_count = models.PositiveIntegerField("Приходов было", default=0)
+    payments_sum = models.DecimalField("Платежей на сумму", max_digits=10,
+                                       decimal_places=0, default=0)
+
+    reason     = models.TextField("Объяснительная")
+    deleted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+",
+                                   verbose_name="Кто удалил")
+
+    class Meta:
+        verbose_name = "Удалённый абонемент"
+        verbose_name_plural = "Удалённые абонементы"
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["club", "-created_at"])]
+
+    def __str__(self):
+        return f"{self.member_name} — {self.plan_name} (удалён)"

@@ -7,11 +7,12 @@
 отправят в Telegram.
 """
 import logging
+import re
 from datetime import timedelta
 from decimal import Decimal
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Sum
 from django.utils import timezone
 
 from integrations import tgbot
@@ -507,6 +508,91 @@ def edit_membership(ms, data, *, actor=None):
             + (f"\n👟 {who}" if who else ""))
     transaction.on_commit(lambda: _notify(ms.member.club, text))
     return changes
+
+
+# ── Удаление абонемента ─────────────────────────────────────────────────────
+
+# Сколько слов требуем в объяснительной. Смысл не в количестве, а в
+# паузе: удаление денежной записи не должно происходить одним нажатием
+# «ОК» на привычном окне.
+REASON_MIN_WORDS = 4
+
+
+def reason_words(text):
+    """Слова объяснительной — всё, где есть буква или цифра."""
+    return [w for w in re.split(r"\s+", (text or "").strip())
+            if re.search(r"[^\W_]", w, re.UNICODE)]
+
+
+@transaction.atomic
+def delete_membership(ms, reason, *, actor=None):
+    """Удаляет абонемент, оставляя след и объяснительную.
+
+    Возвращает (получилось, что сказать кассиру).
+
+    Зачем вообще удалять, если абонемент теперь можно править: правка
+    закрывает «продали не то», а удаление — «продали дважды» и «пробили
+    не на того человека». Закрыть такой абонемент мало: он остаётся в
+    карточке и в списке проданного, и каждый раз приходится объяснять,
+    что это дубль.
+
+    Что происходит с деньгами. Платежи и приходы в зал не удаляются —
+    у них связь обнуляемая. Выручка клуба не меняется, посещения в
+    отчётах остаются. Но и платёж, и приход теряют ссылку на абонемент,
+    поэтому из разбивки по направлениям эти деньги уйдут в «без
+    направления». Говорим об этом вслух в ответе, а числа кладём в след.
+    Рассрочка по абонементу удаляется вместе с ним — она его часть.
+    """
+    from fitness.models import MembershipDeletion, Payment, Visit
+
+    words = reason_words(reason)
+    if len(words) < REASON_MIN_WORDS:
+        return False, (f"Напишите, почему удаляете: нужно хотя бы "
+                       f"{REASON_MIN_WORDS} слова, сейчас {len(words)}")
+
+    member = ms.member
+    club = member.club
+    visits = Visit.objects.filter(membership=ms).count()
+    paid_rows = (Payment.objects.filter(membership=ms)
+                 .aggregate(s=Sum("amount"))["s"] or Decimal("0"))
+
+    MembershipDeletion.objects.create(
+        club=club, member=member,
+        member_name=member.full_name,
+        plan_name=ms.plan.name,
+        section_name=ms.section.name if ms.section else "",
+        start_date=ms.start_date, end_date=ms.end_date,
+        sold_on=ms.created_at.date() if ms.created_at else None,
+        price=ms.price, discount_amount=ms.discount_amount,
+        paid_amount=ms.paid_amount, debt_amount=ms.debt_amount,
+        visits_count=visits, payments_sum=paid_rows,
+        reason=" ".join(words)[:2000], deleted_by=actor,
+    )
+
+    who = getattr(actor, "get_full_name", lambda: "")() or getattr(actor, "username", "")
+    text = ("🗑 УДАЛЁН АБОНЕМЕНТ\n"
+            f"👤 {member.full_name}\n"
+            f"🎫 {ms.plan.name}"
+            + (f" · {ms.section.name}" if ms.section else "")
+            + f"\n💵 цена {ms.price:.0f}, оплачено {ms.paid_amount:.0f}"
+            + (f", долг {ms.debt_amount:.0f}" if ms.debt_amount else "")
+            + (f"\n🚪 приходов было {visits}" if visits else "")
+            + f"\n📝 {' '.join(words)}"
+            + (f"\n👟 {who}" if who else ""))
+    transaction.on_commit(lambda: _notify(club, text))
+
+    ms.delete()
+
+    msg = "Абонемент удалён, причина записана"
+    tail = []
+    if paid_rows:
+        tail.append(f"платежи на {paid_rows:.0f} сом остались в выручке клуба, "
+                    f"но больше не относятся к направлению")
+    if visits:
+        tail.append(f"приходов в зал ({visits}) это не коснулось")
+    if tail:
+        msg += " · " + " · ".join(tail)
+    return True, msg
 
 
 # ── Расходы ─────────────────────────────────────────────────────────────────

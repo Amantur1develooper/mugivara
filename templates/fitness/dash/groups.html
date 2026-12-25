@@ -61,6 +61,59 @@
   {% endif %}
 </div>
 
+{% comment %}
+  Сводка по направлениям над списком: группы одного направления стоят
+  вперемешку, и сложить «сколько всего на ММА» глазами — отдельная
+  работа. Цифры за период (приходы, выручка) живут в Сводках, здесь
+  только состав — на этой странице периода не спрашивают.
+{% endcomment %}
+{% if by_section %}
+<div class="fc-card">
+  <div class="fc-card-t">По направлениям</div>
+  <div class="gs-grid">
+    {% for r in by_section %}
+      <div class="gs-cell">
+        <div class="gs-name">{% if r.icon %}{{ r.icon }} {% endif %}{{ r.name }}</div>
+        {% comment %}
+          У направления без групп (тренажёрный зал, индивидуальные) «0 в
+          группах» читался бы как провал, хотя групп там и не бывает.
+          Тогда главным числом ставим абонементы.
+        {% endcomment %}
+        {% if r.groups %}
+          <div class="gs-big">{{ r.in_groups }}<span>в группах</span></div>
+          <div class="gs-sub">
+            абонементов {{ r.sold }} · групп {{ r.groups }}
+            {% if r.capacity %}<br>мест {{ r.in_groups }} из {{ r.capacity }}{% endif %}
+          </div>
+        {% else %}
+          <div class="gs-big">{{ r.sold }}<span>абонементов</span></div>
+          <div class="gs-sub">групп нет — занимаются сами</div>
+        {% endif %}
+        {% if r.capacity %}
+        <div class="gs-bar"><i style="width:{{ r.fill }}%"></i></div>
+        {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<style>
+  .gs-grid { display: grid; gap: 10px;
+             grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .gs-cell { border: 1px solid var(--border); border-radius: 12px;
+             padding: 10px 12px; background: var(--bg); }
+  .gs-name { font-size: 12.5px; font-weight: 700; color: var(--text);
+             margin-bottom: 4px; }
+  .gs-big { font-size: 22px; font-weight: 800; color: var(--text);
+            line-height: 1.1; display: flex; align-items: baseline; gap: 6px; }
+  .gs-big span { font-size: 11px; font-weight: 600; color: var(--muted); }
+  .gs-sub { font-size: 11.5px; color: var(--muted); margin-top: 4px; line-height: 1.45; }
+  .gs-bar { height: 5px; border-radius: 4px; background: var(--border);
+            overflow: hidden; margin-top: 7px; }
+  .gs-bar i { display: block; height: 100%; background: var(--accent); }
+</style>
+{% endif %}
+
 <div class="fc-sub" style="margin:-4px 0 12px;line-height:1.5">
   Группа — это состав людей, который ходит вместе: «Бокс · дети 10–12».
   Секция отвечает, чем занимаются, группа — кто именно и с каким тренером.
