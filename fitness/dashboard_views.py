@@ -405,16 +405,46 @@ def _members_queryset(request, club, staff):
     должников, а выгружает всю базу.
     """
     q = (request.GET.get("q") or "").strip()
+    only = (request.GET.get("filter") or "").strip()
+    today = timezone.localdate()
+
     rows = (Member.objects.filter(club=club)
             .prefetch_related("memberships__plan", "visits"))
     if q:
         rows = rows.filter(Q(full_name__icontains=q) | Q(phone__icontains=q)
                            | Q(card_id__icontains=q))
-    else:
+
+    if only == "hidden":
+        rows = rows.filter(is_active=False)
+    elif not q:
         # Скрытых в списке не показываем: их убрали как раз для того,
         # чтобы не мешались. Но по поиску они находятся — человек мог
         # вернуться, и его карточку с историей надо уметь достать.
         rows = rows.filter(is_active=True)
+
+    # ── Направление, группа, тренер ──
+    # Человек «ходит на ММА» двояко: у него абонемент этого направления
+    # либо он в группе этого направления. Берём и то, и другое — на
+    # ресепшене спрашивают «кто у нас на ММА», не разбирая, чем это
+    # оформлено.
+    section_id = _int(request.GET.get("section"))
+    if section_id:
+        rows = rows.filter(
+            Q(memberships__is_active=True, memberships__section_id=section_id)
+            | Q(group_links__is_active=True,
+                group_links__group__section_id=section_id)).distinct()
+
+    group_id = _int(request.GET.get("group"))
+    if group_id:
+        rows = rows.filter(group_links__is_active=True,
+                           group_links__group_id=group_id).distinct()
+
+    trainer_id = _int(request.GET.get("trainer"))
+    if trainer_id:
+        rows = rows.filter(
+            Q(memberships__is_active=True, memberships__trainer_id=trainer_id)
+            | Q(group_links__is_active=True,
+                group_links__group__trainer_id=trainer_id)).distinct()
 
     # Тренеру по умолчанию показываем его клиентов: в списке всего зала он
     # своих не найдёт. Но когда он ищет по имени или телефону, отдаём любого
@@ -425,8 +455,6 @@ def _members_queryset(request, club, staff):
         rows = rows.filter(Q(memberships__trainer=trainer) |
                            Q(bookings__trainer=trainer)).distinct()
 
-    only = (request.GET.get("filter") or "").strip()
-    today = timezone.localdate()
     if only == "debt":
         rows = rows.filter(memberships__debt_amount__gt=0).distinct()
     elif only == "expiring":
@@ -435,6 +463,20 @@ def _members_queryset(request, club, staff):
                            memberships__end_date__lte=today + timedelta(days=7)).distinct()
     elif only == "no_membership":
         rows = rows.exclude(memberships__is_active=True)
+    elif only == "frozen":
+        # Вышедшие заморозки снимает thaw_expired() в начале страницы,
+        # так что флаг здесь уже свежий.
+        rows = rows.filter(memberships__is_active=True,
+                           memberships__is_frozen=True).distinct()
+    elif only == "stale":
+        # Абонемент есть, а человека нет: по этому списку и звонят.
+        from fitness.stats import STALE_DAYS
+        recent = (Visit.objects
+                  .filter(club=club, success=True,
+                          visit_time__date__gte=today - timedelta(days=STALE_DAYS))
+                  .values("member_id"))
+        rows = (rows.filter(memberships__is_active=True)
+                .exclude(id__in=recent).distinct())
     return rows.order_by("full_name")
 
 
@@ -443,6 +485,7 @@ def _members_queryset(request, club, staff):
 def members(request, club, staff):
     # Заморозки с вышедшим сроком снимаем до выборки: этот список кассир
     # открывает чаще всего, и состояние в нём должно быть свежим.
+    from fitness import stats as fit_stats
     services.thaw_expired(club)
     rows = _members_queryset(request, club, staff)
     shown = list(rows.prefetch_related("memberships__plan")[:300])
@@ -477,6 +520,19 @@ def members(request, club, staff):
                        only=(request.GET.get("filter") or "").strip(),
                        members=shown,
                        total=rows.count(),
+                       # Списки для фильтров и то, что сейчас выбрано:
+                       # без второго селекты сбрасываются при каждом заходе.
+                       sections=club.sections.filter(is_active=True)
+                                  .order_by("sort_order", "name"),
+                       groups=club.training_groups.filter(is_active=True)
+                                .select_related("section", "trainer")
+                                .order_by("sort_order", "name"),
+                       trainers=club.trainers.filter(is_active=True)
+                                  .order_by("sort_order", "id"),
+                       cur_section=_int(request.GET.get("section")),
+                       cur_group=_int(request.GET.get("group")),
+                       cur_trainer=_int(request.GET.get("trainer")),
+                       stale_days=fit_stats.STALE_DAYS,
                        export_qs=request.GET.urlencode()))
 
 
@@ -534,6 +590,14 @@ def member_detail(request, club, staff, member_id):
     # догадывается.
     frozen_ms = next((m for m in member.memberships.all()
                       if m.is_active and m.frozen_now()), None)
+    # Закрытый абонемент, у которого срок ещё идёт. Из-за него в карточке
+    # писалось «нет абонемента», и на ресепшене решали, что он просрочен,
+    # — а он просто помечен закрытым.
+    _today = timezone.localdate()
+    closed_ms = next((m for m in member.memberships.all()
+                      if not m.is_active
+                      and (m.end_date is None or m.end_date >= _today)
+                      and (not m.plan.visits_number or m.remaining_visits > 0)), None)
     group_links = list(member.group_links.filter(is_active=True)
                        .select_related("group", "group__section", "group__trainer")
                        .prefetch_related("group__slots__trainer"))
@@ -564,6 +628,7 @@ def member_detail(request, club, staff, member_id):
                 discounts=club.discounts.filter(is_active=True),
                 trainers=club.trainers.filter(is_active=True),
                 frozen_ms=frozen_ms,
+                closed_ms=closed_ms,
                 active=member.active_membership())
     if can_see_money(staff):
         data["payments"] = member.payments.order_by("-id")[:30]
@@ -906,7 +971,20 @@ def membership_action(request, club, staff, membership_id):
     elif action == "close" and staff.role == ADMIN:
         ms.is_active = False
         ms.save(update_fields=["is_active", "updated_at"])
-        messages.success(request, "Абонемент закрыт")
+        messages.success(request, "Абонемент закрыт. Если это вышло случайно — "
+                                  "кнопка «Открыть заново» в карточке абонемента.")
+    elif action == "reopen" and staff.role == ADMIN:
+        # Закрытый по ошибке абонемент возвращали только галочкой в
+        # недрах формы правки — её не находили и продавали новый.
+        ms.is_active = True
+        ms.save(update_fields=["is_active", "updated_at"])
+        if ms.is_usable():
+            messages.success(request, "Абонемент снова в работе"
+                             + (f", действует до {ms.end_date:%d.%m.%Y}"
+                                if ms.end_date else ""))
+        else:
+            messages.warning(request, "Абонемент открыт, но пройти по нему "
+                                      "нельзя: срок вышел или кончились посещения.")
     # Долг принимают из списка долгов, а заморозку ставят из панели
     # прохода — возвращаем туда, откуда пришли, иначе кассир после
     # каждого действия ищет своё место заново. Адрес проверяем: это

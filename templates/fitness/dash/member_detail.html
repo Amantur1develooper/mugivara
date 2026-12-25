@@ -201,7 +201,10 @@
         <div style="min-width:0">
           <div class="mc-name">{{ member.full_name }}</div>
           <div style="margin-top:7px">
-            {% if not active %}<span class="fc-chip bad">нет абонемента</span>
+            {% if not active and closed_ms %}
+              {# Срок ещё идёт, а в зал не пускают: причина — отметка «закрыт». #}
+              <span class="fc-chip bad">абонемент закрыт</span>
+            {% elif not active %}<span class="fc-chip bad">нет абонемента</span>
             {% elif active.is_frozen %}<span class="fc-chip cold">заморожен</span>
             {% elif not active.activated %}<span class="fc-chip">не начат</span>
             {% else %}<span class="fc-chip ok">абонемент активен</span>{% endif %}
@@ -334,7 +337,12 @@
       <div class="fc-card">
         <div class="fc-card-t">Абонементы</div>
         {% for ms in memberships %}
-          <details class="ms"{% if forloop.first and ms.is_active %} open{% endif %}>
+          {% comment %}
+            Закрытый абонемент с живым сроком раскрываем сразу: именно за
+            ним приходят разбираться («пишет, что абонемента нет»), и
+            кнопка «Открыть заново» не должна прятаться под сверткой.
+          {% endcomment %}
+          <details class="ms"{% if forloop.first and ms.is_active or ms.id == closed_ms.id %} open{% endif %}>
             <summary>
               <span style="font-weight:700;font-size:13px;min-width:0">
                 {{ ms.plan.name }}
@@ -422,8 +430,33 @@
                   <button class="fc-btn small ghost" name="action" value="activate">Начать сегодня</button>
                 {% endif %}
                 {% if is_admin %}
-                  <button class="fc-btn small ghost" name="action" value="close">Закрыть</button>
+                  {% comment %}
+                    Раньше кнопка называлась просто «Закрыть» и стояла
+                    рядом с «Принять долг». В интерфейсе «закрыть» почти
+                    всегда значит «закрыть окно», и её нажимали по
+                    ошибке: абонемент с живым сроком и остатком посещений
+                    переставал пускать в зал, а в карточке писалось «нет
+                    абонемента». Теперь подпись однозначная и со спросом.
+                  {% endcomment %}
+                  <button class="fc-btn small ghost" name="action" value="close"
+                          data-confirm-close>Закрыть абонемент</button>
                 {% endif %}
+              </form>
+              {% endif %}
+
+              {% if can_money and not ms.is_active and is_admin %}
+              {% comment %}
+                Обратный ход. Без него закрытый по ошибке абонемент
+                открывался только через галочку в недрах формы правки —
+                её никто не находил.
+              {% endcomment %}
+              <form method="post" action="{% url 'fitness_dash:membership_action' club.id ms.id %}"
+                    style="margin-top:11px">
+                {% csrf_token %}
+                <button class="fc-btn small" name="action" value="reopen">Открыть заново</button>
+                <span class="fc-sub" style="margin-left:8px">
+                  срок и остаток посещений сохранились
+                </span>
               </form>
               {% endif %}
 
@@ -548,7 +581,16 @@
                     <div class="wide">
                       <label style="display:flex;gap:7px;align-items:center;
                                     font-size:12.5px;color:var(--text);cursor:pointer">
-                        <input type="checkbox" name="is_active" {% if ms.is_active %}checked{% endif %}>
+                        {% comment %}
+                          Скрытое поле перед галочкой: снятая галочка
+                          браузером не отправляется, и «снимите, чтобы
+                          закрыть» молча не работало. Теперь значение
+                          приходит всегда, а снятая галочка действительно
+                          закрывает абонемент.
+                        {% endcomment %}
+                        <input type="hidden" name="is_active" value="off">
+                        <input type="checkbox" name="is_active" value="on"
+                               {% if ms.is_active %}checked{% endif %}>
                         Абонемент в работе
                         <span style="color:var(--muted);font-weight:400">— снимите, чтобы закрыть</span>
                       </label>
@@ -923,6 +965,17 @@
     } else {
       hint.textContent = "можно удалять";
       hint.classList.add("ok");
+    }
+  });
+
+  /* Закрытие абонемента — тоже со спросом: нажимали по ошибке. */
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-confirm-close]");
+    if (!btn) return;
+    if (!confirm("Закрыть абонемент? В зал по нему пускать перестанут, "
+                 + "даже если срок ещё не вышел. Открыть обратно можно "
+                 + "кнопкой «Открыть заново».")) {
+      e.preventDefault();
     }
   });
 

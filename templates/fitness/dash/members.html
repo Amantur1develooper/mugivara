@@ -1,4 +1,5 @@
 {% extends "fitness/dash/_base.html" %}
+{% load fitness_extras %}
 {% block title %}Клиенты — {{ club.name }}{% endblock %}
 {% block fc_sub %}{% if is_trainer %}Ваши клиенты{% else %}Все клиенты клуба{% endif %}{% endblock %}
 
@@ -18,13 +19,86 @@
       любого клиента клуба.
     </div>
   {% endif %}
-  <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
-    <a href="?" class="fc-chip{% if not only %} ok{% endif %}">Все</a>
-    <a href="?filter=debt" class="fc-chip{% if only == 'debt' %} bad{% endif %}">С долгом</a>
-    <a href="?filter=expiring" class="fc-chip{% if only == 'expiring' %} warn{% endif %}">Кончается</a>
-    <a href="?filter=no_membership" class="fc-chip{% if only == 'no_membership' %} warn{% endif %}">Без абонемента</a>
+  {% comment %}
+    Направление, группа и тренер. Селекты шлют форму сами — лишняя
+    кнопка «Применить» на кассе только мешает. Поиск и чипы состояния
+    при этом сохраняются: раньше чипы были ссылками «?filter=debt» и
+    стирали всё остальное.
+  {% endcomment %}
+  {% if sections or groups or trainers %}
+  <div class="mf-row">
+    {% if sections %}
+    <label class="mf-field">
+      <span>Направление</span>
+      <select class="fc-select" name="section" onchange="this.form.submit()">
+        <option value="">все направления</option>
+        {% for sec in sections %}
+          <option value="{{ sec.id }}" {% if cur_section == sec.id %}selected{% endif %}>
+            {% if sec.icon %}{{ sec.icon }} {% endif %}{{ sec.name }}
+          </option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+
+    {% if groups %}
+    <label class="mf-field">
+      <span>Группа</span>
+      <select class="fc-select" name="group" id="mfGroup" onchange="this.form.submit()">
+        <option value="">все группы</option>
+        {% for g in groups %}
+          <option value="{{ g.id }}" data-section="{{ g.section_id|default_if_none:'' }}"
+                  {% if cur_group == g.id %}selected{% endif %}>{{ g.title }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
+
+    {% if trainers and not is_trainer %}
+    <label class="mf-field">
+      <span>Тренер</span>
+      <select class="fc-select" name="trainer" onchange="this.form.submit()">
+        <option value="">все тренеры</option>
+        {% for t in trainers %}
+          <option value="{{ t.id }}" {% if cur_trainer == t.id %}selected{% endif %}>{{ t.name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% endif %}
   </div>
+  {% endif %}
+
+  <div style="display:flex;gap:6px;margin-top:10px;flex-wrap:wrap">
+    <a href="{% qs_set filter='' %}" class="fc-chip{% if not only %} ok{% endif %}">Все</a>
+    <a href="{% qs_set filter='debt' %}" class="fc-chip{% if only == 'debt' %} bad{% endif %}">С долгом</a>
+    <a href="{% qs_set filter='expiring' %}" class="fc-chip{% if only == 'expiring' %} warn{% endif %}">Кончается</a>
+    <a href="{% qs_set filter='no_membership' %}" class="fc-chip{% if only == 'no_membership' %} warn{% endif %}">Без абонемента</a>
+    <a href="{% qs_set filter='frozen' %}" class="fc-chip{% if only == 'frozen' %} cold{% endif %}">Заморожены</a>
+    <a href="{% qs_set filter='stale' %}" class="fc-chip{% if only == 'stale' %} bad{% endif %}">Не ходят</a>
+    {% if can_money %}
+    <a href="{% qs_set filter='hidden' %}" class="fc-chip{% if only == 'hidden' %} warn{% endif %}">Скрытые</a>
+    {% endif %}
+  </div>
+
+  {% if only == 'stale' %}
+    <div class="fc-sub" style="margin-top:8px">
+      Абонемент действует, а в зале не были больше {{ stale_days }} дн. — это и есть
+      список для обзвона.
+    </div>
+  {% elif cur_section or cur_group or cur_trainer %}
+    <div class="fc-sub" style="margin-top:8px">
+      Направление и тренер считаются и по абонементу, и по группе.
+      <a href="{% qs_set section='' group='' trainer='' %}">сбросить фильтры</a>
+    </div>
+  {% endif %}
 </form>
+
+<style>
+  .mf-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .mf-field { display: flex; flex-direction: column; gap: 3px; flex: 1; min-width: 150px; }
+  .mf-field > span { font-size: 11px; font-weight: 700; text-transform: uppercase;
+                     letter-spacing: .4px; color: var(--muted); }
+</style>
 
 <div class="fc-card">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px">

@@ -99,3 +99,28 @@ def hue(obj, part="line"):
     line, bg = _HUES[int(key) % len(_HUES)]
     return bg if part == "bg" else line
 
+
+
+@register.simple_tag(takes_context=True)
+def qs_set(context, **kw):
+    """Строка запроса текущей страницы с заменой нескольких параметров.
+
+    Нужна фильтрам в списке клиентов: раньше чипы были простыми ссылками
+    «?filter=debt», и нажатие на любой из них стирало поиск и выбранное
+    направление. Пустое значение убирает параметр совсем.
+    """
+    request = context.get("request")
+    params = request.GET.copy() if request else {}
+    try:
+        params = params.copy()
+    except AttributeError:
+        from django.http import QueryDict
+        params = QueryDict(mutable=True)
+    for key, value in kw.items():
+        value = "" if value is None else str(value)
+        if value:
+            params[key] = value
+        else:
+            params.pop(key, None)
+    out = params.urlencode()
+    return "?" + out if out else "?"

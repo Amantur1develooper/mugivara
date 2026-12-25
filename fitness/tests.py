@@ -784,7 +784,7 @@ class SectionStatsOnScreenTests(TestCase):
 
 # ── УДАЛЕНИЕ АБОНЕМЕНТА С ОБЪЯСНИТЕЛЬНОЙ ────────────────────────────────────
 
-from fitness.models import Installment, MembershipDeletion
+from fitness.models import Installment, MembershipDeletion, Trainer
 
 
 class DeleteMembershipTests(TestCase):
@@ -1038,3 +1038,263 @@ class SellIntoGroupTests(TestCase):
         self.assertIn(f'data-section="{self.sambo.id}"', h)
         # группа без направления — с пустым значением
         self.assertIn('data-section=""', h)
+
+
+# ── ЗАКРЫТИЕ И ОТКРЫТИЕ АБОНЕМЕНТА ──────────────────────────────────────────
+
+class CloseAndReopenTests(TestCase):
+    """Жалоба: «пишет, что абонемента нет, хотя по датам он есть».
+
+    Абонемент был не просрочен, а закрыт — is_active=False. Закрыть его
+    можно одним нажатием, а вот снять эту отметку формой не получалось.
+    """
+
+    def setUp(self):
+        self.club = make_club()
+        self.today = timezone.localdate()
+        self.plan = MembershipPlan.objects.create(
+            club=self.club, name="Самбо 12", visits_number=12,
+            validity_days=30, price=3000, freeze_days_limit=30)
+        self.member = Member.objects.create(club=self.club, full_name="Алманбет")
+        self.ms = Membership.objects.create(
+            member=self.member, plan=self.plan, price=3000,
+            remaining_visits=9)
+        self.ms.activate(self.today - timedelta(days=23))
+
+        self.admin = get_user_model().objects.create_user("adm_cl", password="x" * 12)
+        ClubStaff.objects.create(user=self.admin, club=self.club,
+                                 role=ClubStaff.Role.ADMIN)
+        self.client.force_login(self.admin)
+
+    def act(self, **data):
+        return self.client.post(
+            reverse("fitness_dash:membership_action",
+                    args=[self.club.id, self.ms.id]), data, follow=True)
+
+    def test_closed_membership_is_not_expired(self):
+        """Срок и посещения на месте — закрыт именно флагом."""
+        self.act(action="close")
+        self.ms.refresh_from_db()
+        self.assertFalse(self.ms.is_active)
+        self.assertGreater(self.ms.end_date, self.today)
+        self.assertEqual(self.ms.remaining_visits, 9)
+        self.assertFalse(self.ms.is_usable(self.today))
+        self.assertIsNone(self.member.active_membership())
+
+    def test_unchecking_the_box_closes_it(self):
+        """Подпись обещает «снимите, чтобы закрыть» — так и должно быть.
+
+        Снятую галочку браузер не отправляет, поэтому перед ней стоит
+        скрытое поле «off». Шлём как настоящая форма.
+        """
+        self.act(action="edit", section="", trainer="", is_active="off")
+        self.ms.refresh_from_db()
+        self.assertFalse(self.ms.is_active)
+
+    def test_checked_box_wins_over_the_hidden_field(self):
+        """Браузер шлёт оба значения — побеждать должно «on»."""
+        self.ms.is_active = False
+        self.ms.save(update_fields=["is_active"])
+        r = self.client.post(
+            reverse("fitness_dash:membership_action",
+                    args=[self.club.id, self.ms.id]),
+            "action=edit&section=&trainer=&is_active=off&is_active=on",
+            content_type="application/x-www-form-urlencoded", follow=True)
+        self.assertEqual(r.status_code, 200)
+        self.ms.refresh_from_db()
+        self.assertTrue(self.ms.is_active)
+
+    def test_form_sends_the_hidden_field(self):
+        """Без скрытого поля снятая галочка снова станет пустышкой."""
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])).content.decode()
+        self.assertIn('<input type="hidden" name="is_active" value="off">', h)
+
+    def test_checking_the_box_opens_it_back(self):
+        self.ms.is_active = False
+        self.ms.save(update_fields=["is_active"])
+        self.act(action="edit", section="", trainer="", is_active="on")
+        self.ms.refresh_from_db()
+        self.assertTrue(self.ms.is_active)
+        self.assertTrue(self.ms.is_usable(self.today))
+
+    def test_closing_asks_for_confirmation_in_the_markup(self):
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])).content.decode()
+        self.assertIn("Закрыть абонемент", h)
+        self.assertIn("data-confirm-close", h)
+
+    def test_closed_card_offers_to_reopen(self):
+        self.act(action="close")
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])).content.decode()
+        self.assertIn("Открыть заново", h)
+
+    def test_reopen_button_works(self):
+        self.act(action="close")
+        self.act(action="reopen")
+        self.ms.refresh_from_db()
+        self.assertTrue(self.ms.is_active)
+
+    def test_badge_says_closed_not_missing(self):
+        """«Нет абонемента» у человека с закрытым — это и сбило кассира."""
+        self.act(action="close")
+        h = self.client.get(reverse("fitness_dash:member_detail",
+                                    args=[self.club.id, self.member.id])).content.decode()
+        self.assertIn("абонемент закрыт", h)
+
+
+# ── ФИЛЬТРЫ В СПИСКЕ КЛИЕНТОВ ───────────────────────────────────────────────
+
+class MemberFiltersTests(TestCase):
+    """Отбор по направлению, группе, тренеру и состоянию."""
+
+    def setUp(self):
+        self.club = make_club()
+        self.today = timezone.localdate()
+        self.mma = Section.objects.create(club=self.club, name="ММА")
+        self.box = Section.objects.create(club=self.club, name="Бокс")
+        self.tr_a = Trainer.objects.create(club=self.club, name="Тренер А")
+        self.tr_b = Trainer.objects.create(club=self.club, name="Тренер Б")
+        self.g_mma = TrainingGroup.objects.create(
+            club=self.club, name="вечер", section=self.mma, trainer=self.tr_a)
+        self.g_box = TrainingGroup.objects.create(
+            club=self.club, name="утро", section=self.box, trainer=self.tr_b)
+        self.plan_mma = MembershipPlan.objects.create(
+            club=self.club, name="ММА", visits_number=0, validity_days=30,
+            price=3000, section=self.mma, freeze_days_limit=30)
+        self.plan_box = MembershipPlan.objects.create(
+            club=self.club, name="Бокс", visits_number=0, validity_days=30,
+            price=2000, section=self.box)
+
+        user = get_user_model().objects.create_user("adm_f", password="x" * 12)
+        ClubStaff.objects.create(user=user, club=self.club,
+                                 role=ClubStaff.Role.ADMIN)
+        self.client.force_login(user)
+
+    def who(self, **params):
+        r = self.client.get(reverse("fitness_dash:members", args=[self.club.id]),
+                            params)
+        return sorted(m.full_name for m in r.context["members"])
+
+    def add(self, name, *, plan=None, section=None, group=None, trainer=None,
+            visit_days=None, frozen=False, active=True, hidden=False):
+        m = Member.objects.create(club=self.club, full_name=name,
+                                  is_active=not hidden)
+        if plan:
+            ms = Membership.objects.create(
+                member=m, plan=plan, section=section, trainer=trainer,
+                price=plan.price, is_active=active)
+            ms.activate(self.today)
+            if frozen:
+                services.freeze(ms, 7)
+        if group:
+            GroupMember.objects.create(group=group, member=m)
+        if visit_days is not None:
+            Visit.objects.create(club=self.club, member=m, success=True,
+                                 visit_time=timezone.now() - timedelta(days=visit_days))
+        return m
+
+    # ── направление ──
+
+    def test_by_section_takes_the_membership(self):
+        self.add("Ммашник", plan=self.plan_mma, section=self.mma)
+        self.add("Боксёр", plan=self.plan_box, section=self.box)
+        self.assertEqual(self.who(section=self.mma.id), ["Ммашник"])
+
+    def test_by_section_also_takes_the_group(self):
+        """«Кто у нас на ММА» — и те, кто просто ходит в группу ММА."""
+        self.add("Только в группе", group=self.g_mma)
+        self.assertEqual(self.who(section=self.mma.id), ["Только в группе"])
+
+    # ── группа и тренер ──
+
+    def test_by_group(self):
+        self.add("Вечерний", group=self.g_mma)
+        self.add("Утренний", group=self.g_box)
+        self.assertEqual(self.who(group=self.g_mma.id), ["Вечерний"])
+
+    def test_by_trainer_from_group_and_from_membership(self):
+        self.add("Из группы", group=self.g_mma)
+        self.add("Персоналка", plan=self.plan_box, trainer=self.tr_a)
+        self.add("Чужой", group=self.g_box)
+        self.assertEqual(self.who(trainer=self.tr_a.id),
+                         ["Из группы", "Персоналка"])
+
+    # ── состояния ──
+
+    def test_frozen(self):
+        self.add("Заморожен", plan=self.plan_mma, section=self.mma, frozen=True)
+        self.add("Обычный", plan=self.plan_mma, section=self.mma)
+        self.assertEqual(self.who(filter="frozen"), ["Заморожен"])
+
+    def test_stale_is_those_who_stopped_coming(self):
+        self.add("Ходит", plan=self.plan_mma, visit_days=2)
+        self.add("Пропал", plan=self.plan_mma, visit_days=45)
+        self.add("Ни разу", plan=self.plan_mma)
+        self.assertEqual(self.who(filter="stale"), ["Ни разу", "Пропал"])
+
+    def test_stale_ignores_those_without_a_membership(self):
+        self.add("Без абонемента")
+        self.assertEqual(self.who(filter="stale"), [])
+
+    def test_hidden(self):
+        self.add("Скрытый", hidden=True)
+        self.add("Обычный", plan=self.plan_mma)
+        self.assertEqual(self.who(), ["Обычный"])
+        self.assertEqual(self.who(filter="hidden"), ["Скрытый"])
+
+    # ── вместе ──
+
+    def test_filters_combine(self):
+        self.add("Нужный", plan=self.plan_mma, section=self.mma, group=self.g_mma,
+                 visit_days=90)
+        self.add("Ходит на ММА", plan=self.plan_mma, section=self.mma,
+                 group=self.g_mma, visit_days=1)
+        self.add("Пропал, но боксёр", plan=self.plan_box, section=self.box,
+                 visit_days=90)
+        self.assertEqual(self.who(section=self.mma.id, filter="stale"), ["Нужный"])
+
+    def test_search_survives_a_filter_chip(self):
+        """Чип не должен стирать поиск — ради этого и писался qs_set."""
+        self.add("Иванов", plan=self.plan_mma, visit_days=90)
+        self.add("Петров", plan=self.plan_mma, visit_days=90)
+        self.assertEqual(self.who(q="Иван", filter="stale"), ["Иванов"])
+
+    def test_chip_links_keep_the_other_params(self):
+        self.add("Иванов", plan=self.plan_mma, section=self.mma)
+        r = self.client.get(reverse("fitness_dash:members", args=[self.club.id]),
+                            {"q": "Иван", "section": self.mma.id})
+        h = r.content.decode()
+        self.assertIn("q=%D0%98%D0%B2%D0%B0%D0%BD", h)
+        self.assertIn(f"section={self.mma.id}", h)
+
+    def test_export_uses_the_same_filters(self):
+        """В файл должно уйти то же, что на экране, а не вся база.
+
+        Сам файл — xlsx, искать в нём имена глазами бессмысленно,
+        поэтому проверяем тот самый отбор, которым он и строится.
+        """
+        from django.test import RequestFactory
+        from fitness.dashboard_views import _members_queryset
+
+        self.add("Ммашник", plan=self.plan_mma, section=self.mma)
+        self.add("Боксёр", plan=self.plan_box, section=self.box)
+
+        staff = ClubStaff.objects.get(club=self.club)
+        req = RequestFactory().get("/", {"section": self.mma.id})
+        req.user = staff.user
+        got = sorted(m.full_name for m in
+                     _members_queryset(req, self.club, staff))
+        self.assertEqual(got, ["Ммашник"])
+
+        r = self.client.get(reverse("fitness_dash:members_export",
+                                    args=[self.club.id]), {"section": self.mma.id})
+        self.assertEqual(r.status_code, 200)
+
+    def test_filter_controls_are_on_the_page(self):
+        h = self.client.get(reverse("fitness_dash:members",
+                                    args=[self.club.id])).content.decode()
+        for needle in ('name="section"', 'name="group"', 'name="trainer"',
+                       "Заморожены", "Не ходят", "Скрытые"):
+            self.assertIn(needle, h)
