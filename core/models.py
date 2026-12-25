@@ -110,12 +110,18 @@ class Restaurant(TimeStampedModel):
         help_text="Снимите, если проставили категории вручную — тогда "
                   "алгоритм перестанет их трогать.",
     )
-    name_ru = models.CharField(max_length=200)
-    name_ky = models.CharField(max_length=200, blank=True, default="")
-    name_en = models.CharField(max_length=200, blank=True, default="")
-    slug = models.SlugField(max_length=220, unique=True)
-    logo = models.ImageField(upload_to="restaurants/logos/", blank=True, null=True)
-    is_active = models.BooleanField(default=True)
+    # Названия колонок заданы явно: без verbose_name админка пишет
+    # владельцу «name ru» и «is active» — по-английски и про поля базы,
+    # а не про то, что он на самом деле правит.
+    name_ru = models.CharField("Название", max_length=200)
+    name_ky = models.CharField("Название (кыргызча)", max_length=200,
+                               blank=True, default="")
+    name_en = models.CharField("Название (English)", max_length=200,
+                               blank=True, default="")
+    slug = models.SlugField("Адрес в ссылке", max_length=220, unique=True)
+    logo = models.ImageField("Логотип", upload_to="restaurants/logos/",
+                             blank=True, null=True)
+    is_active = models.BooleanField("Показывать на сайте", default=True)
     # Отдельный рубильник, а не is_active=False: «выключено» и «не
     # оплачено» — разные вещи. Выключенное заведение гостю не существует
     # (404), неоплаченное показывает страницу с телефоном и обещанием
@@ -127,9 +133,9 @@ class Restaurant(TimeStampedModel):
                   "телефоном. Снимите галочку — всё включится сразу.",
     )
     rating = models.DecimalField("Рейтинг", max_digits=3, decimal_places=1, default=0.0)
-    about_ru = models.TextField(blank=True, default="")
-    about_ky = models.TextField(blank=True, default="")
-    about_en = models.TextField(blank=True, default="")
+    about_ru = models.TextField("О заведении", blank=True, default="")
+    about_ky = models.TextField("О заведении (кыргызча)", blank=True, default="")
+    about_en = models.TextField("О заведении (English)", blank=True, default="")
     external_url = models.URLField(
         "Ссылка на сайт / приложение",
         blank=True, default="",
@@ -156,13 +162,17 @@ class Restaurant(TimeStampedModel):
     
 
 class Branch(TimeStampedModel):
-    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="branches")
-    
-    name_ru = models.CharField(max_length=200)
-    name_ky = models.CharField(max_length=200, blank=True, default="")
-    name_en = models.CharField(max_length=200, blank=True, default="")
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE,
+                                   related_name="branches",
+                                   verbose_name="Заведение")
+
+    name_ru = models.CharField("Название точки", max_length=200)
+    name_ky = models.CharField("Название точки (кыргызча)", max_length=200,
+                               blank=True, default="")
+    name_en = models.CharField("Название точки (English)", max_length=200,
+                               blank=True, default="")
     map_url = models.URLField("Ссылка на карту", blank=True, default="")
-    address = models.CharField(max_length=300, blank=True)
+    address = models.CharField("Адрес", max_length=300, blank=True)
     phone = models.CharField("Телефон филиала", max_length=50, blank=True)
     whatsapp = models.CharField(
         "WhatsApp филиала", max_length=60, blank=True, default="",
@@ -171,11 +181,13 @@ class Branch(TimeStampedModel):
             "Пусто — возьмём телефон филиала, а если и его нет — номер ресторана."
         ),
     )
-    is_active = models.BooleanField(default=True)
-    
-    delivery_enabled = models.BooleanField(default=False)
-    min_order_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    is_active = models.BooleanField("Точка работает", default=True)
+
+    delivery_enabled = models.BooleanField("Доставка включена", default=False)
+    min_order_amount = models.DecimalField("Минимальный заказ", max_digits=10,
+                                           decimal_places=2, default=0)
+    delivery_fee = models.DecimalField("Стоимость доставки", max_digits=10,
+                                       decimal_places=2, default=0)
     # Пока у заведения нет своих курьеров, развозят сами и цену называют
     # по адресу: фиксированную сумму в такие заказы ставить нельзя.
     delivery_fee_negotiable = models.BooleanField(
@@ -192,11 +204,12 @@ class Branch(TimeStampedModel):
         default=0, help_text="0 = не действует"
     )
     
-    is_open_24h = models.BooleanField(default=False)
-    open_time  = models.TimeField(null=True, blank=True)
-    close_time = models.TimeField(null=True, blank=True)
+    is_open_24h = models.BooleanField("Круглосуточно", default=False)
+    open_time  = models.TimeField("Открытие", null=True, blank=True)
+    close_time = models.TimeField("Закрытие", null=True, blank=True)
     work_days  = models.CharField("Рабочие дни", max_length=20, blank=True, default="")
-    cover_photo = models.ImageField(upload_to="branches/covers/", blank=True, null=True)
+    cover_photo = models.ImageField("Обложка точки", upload_to="branches/covers/",
+                                    blank=True, null=True)
     promo_photo = models.ImageField(
         "Фото для акции (фон карусели)",
         upload_to="branches/promo/", blank=True, null=True,

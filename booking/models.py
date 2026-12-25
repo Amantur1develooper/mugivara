@@ -48,6 +48,10 @@ class Reservation(TimeStampedModel):
         if self.status != self.Status.CANCELLED:
             self.status = self.Status.CANCELLED
         self.save(update_fields=["released_at", "status"])
+
+    class Meta:
+        verbose_name = "Бронь стола"
+        verbose_name_plural = "Брони столов"
         
 class Status(models.TextChoices):
     ACTIVE = "active", "Забронировано"

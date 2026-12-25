@@ -82,7 +82,7 @@ class PlaceAdmin(admin.ModelAdmin):
 
     actions = ["regenerate_token"]
 
-    @admin.action(description="🔄 Сгенерировать новый QR-токен для выбранных столов")
+    @admin.action(description="Сгенерировать новый QR-токен для выбранных столов")
     def regenerate_token(self, request, queryset):
         updated = 0
         for place in queryset:

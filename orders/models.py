@@ -26,7 +26,10 @@ class Order(TimeStampedModel):
         # PICKUP = "pickup", "Самовывоз"
         # TABLE = "table", "В зале"   # ✅
 
-    type = models.CharField(max_length=20, choices=Type.choices, default=Type.PICKUP)
+    # Без verbose_name админка подписывает колонки по-английски
+    # («type», «status», «total amount») — по именам полей базы.
+    type = models.CharField("Тип заказа", max_length=20, choices=Type.choices,
+                            default=Type.PICKUP)
 
     # Куда ушла карточка заказа в Telegram: {chat_id: message_id}. Нужно,
     # чтобы потом переписать то же сообщение, а не присылать новое на
@@ -36,20 +39,26 @@ class Order(TimeStampedModel):
     # ✅ на какой стол
     table_place = models.ForeignKey(
         Place, on_delete=models.SET_NULL, null=True, blank=True,
-        related_name="orders"
+        related_name="orders", verbose_name="Стол"
     )
-    branch = models.ForeignKey(Branch, on_delete=models.CASCADE, related_name="orders")
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.NEW)
+    branch = models.ForeignKey(Branch, on_delete=models.CASCADE,
+                               related_name="orders", verbose_name="Точка")
+    status = models.CharField("Статус", max_length=20, choices=Status.choices,
+                              default=Status.NEW)
 
-    table_session = models.ForeignKey(TableSession, on_delete=models.SET_NULL, null=True, blank=True)
+    table_session = models.ForeignKey(TableSession, on_delete=models.SET_NULL,
+                                      null=True, blank=True,
+                                      verbose_name="Сессия стола")
 
-    customer_name = models.CharField(max_length=120, blank=True)
-    customer_phone = models.CharField(max_length=50, blank=True)
-    delivery_address = models.CharField(max_length=300, blank=True)
-    comment = models.TextField(blank=True)
+    customer_name = models.CharField("Имя клиента", max_length=120, blank=True)
+    customer_phone = models.CharField("Телефон клиента", max_length=50, blank=True)
+    delivery_address = models.CharField("Адрес доставки", max_length=300, blank=True)
+    comment = models.TextField("Комментарий", blank=True)
 
-    total_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0)
-    delivery_fee = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    total_amount = models.DecimalField("Сумма", max_digits=10,
+                                       decimal_places=2, default=0)
+    delivery_fee = models.DecimalField("Доставка", max_digits=10,
+                                       decimal_places=2, default=0)
 
     promo_code     = models.CharField("Промокод", max_length=50, blank=True, default="")
     promo_discount = models.DecimalField("Скидка по промокоду (сом)", max_digits=10,
@@ -64,11 +73,17 @@ class Order(TimeStampedModel):
         PAID = "paid", "Оплачено"
 
     payment_method = models.CharField(
-        max_length=10, choices=PaymentMethod.choices, default=PaymentMethod.CASH
+        "Способ оплаты", max_length=10,
+        choices=PaymentMethod.choices, default=PaymentMethod.CASH
     )
     payment_status = models.CharField(
-        max_length=10, choices=PaymentStatus.choices, default=PaymentStatus.UNPAID
+        "Оплата", max_length=10,
+        choices=PaymentStatus.choices, default=PaymentStatus.UNPAID
     )
+
+    class Meta:
+        verbose_name = "Заказ"
+        verbose_name_plural = "Заказы"
     
     
 class OrderItem(TimeStampedModel):
@@ -100,6 +115,10 @@ class OrderItem(TimeStampedModel):
         if not self.is_on_promo:
             return 0
         return (self.old_price_snapshot - self.price_snapshot) * self.qty
+
+    class Meta:
+        verbose_name = "Позиция заказа"
+        verbose_name_plural = "Позиции заказа"
 
 
 class ConstructorOrderItem(TimeStampedModel):

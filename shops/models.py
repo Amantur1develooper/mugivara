@@ -234,6 +234,10 @@ class StoreBranch(TimeStampedModel):
     def __str__(self):
         return f"{self.store} — {self.name_ru}"
 
+    class Meta:
+        verbose_name = "Точка магазина"
+        verbose_name_plural = "Точки магазинов"
+
 
 class StoreCategory(models.Model):
     store = models.ForeignKey(Store, on_delete=models.CASCADE, related_name="categories")
@@ -244,6 +248,8 @@ class StoreCategory(models.Model):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        verbose_name = "Категория товаров"
+        verbose_name_plural = "Категории товаров"
         ordering = ("sort_order", "id")
 
     def __str__(self):
@@ -318,6 +324,10 @@ class StoreProduct(models.Model):
             return 0
         return round((self.margin / self.price) * 100, 1)
 
+    class Meta:
+        verbose_name = "Товар"
+        verbose_name_plural = "Товары"
+
 
 class StorePromotion(TimeStampedModel):
     """Акция сети: в выбранный день недели скидка N% на все товары или на
@@ -364,6 +374,8 @@ class StoreStock(models.Model):
     )
 
     class Meta:
+        verbose_name = "Остаток на точке"
+        verbose_name_plural = "Остатки на точках"
         unique_together = ("branch", "product")
 
     @property

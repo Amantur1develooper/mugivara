@@ -16,7 +16,7 @@ class Floor(TimeStampedModel):
     class Meta:
         ordering = ("sort_order", "id")
         verbose_name = "Этаж"
-        verbose_name_plural = "Этажы"
+        verbose_name_plural = "Этажи"
 
     def __str__(self):
         return f"{self.branch} — {self.name_ru}"
@@ -46,7 +46,7 @@ class Place(TimeStampedModel):
 
     class Meta:
         verbose_name = "Место"
-        verbose_name_plural = "Место"
+        verbose_name_plural = "Места"
         constraints = [
             models.UniqueConstraint(fields=["token"], name="uniq_place_token"),
         ]
@@ -139,3 +139,7 @@ class BranchStaffToken(models.Model):
 
     def __str__(self):
         return f"{self.branch_id} | {self.title}"
+
+    class Meta:
+        verbose_name = "Ссылка для персонала"
+        verbose_name_plural = "Ссылки для персонала"

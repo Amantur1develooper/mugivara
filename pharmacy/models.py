@@ -18,6 +18,10 @@ class Pharmacy(TimeStampedModel):
     def __str__(self):
         return self.name_ru
 
+    class Meta:
+        verbose_name = "Аптека"
+        verbose_name_plural = "Аптеки"
+
 
 class PharmacyBranch(TimeStampedModel):
     pharmacy = models.ForeignKey(Pharmacy, on_delete=models.CASCADE, related_name="branches")
@@ -35,6 +39,10 @@ class PharmacyBranch(TimeStampedModel):
     def __str__(self):
         return f"{self.pharmacy.name_ru} — {self.name_ru}"
 
+    class Meta:
+        verbose_name = "Филиал аптеки"
+        verbose_name_plural = "Филиалы аптек"
+
 
 class DrugCategory(TimeStampedModel):
     pharmacy = models.ForeignKey(Pharmacy, on_delete=models.CASCADE, related_name="categories")
@@ -48,6 +56,8 @@ class DrugCategory(TimeStampedModel):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        verbose_name = "Категория препаратов"
+        verbose_name_plural = "Категории препаратов"
         unique_together = ("pharmacy", "slug")
         ordering = ("sort_order", "id")
 
@@ -76,6 +86,10 @@ class Drug(TimeStampedModel):
     def __str__(self):
         return self.name_ru
 
+    class Meta:
+        verbose_name = "Препарат"
+        verbose_name_plural = "Препараты"
+
 
 class DrugInCategory(TimeStampedModel):
     category = models.ForeignKey(DrugCategory, on_delete=models.CASCADE, related_name="drug_links")
@@ -83,6 +97,8 @@ class DrugInCategory(TimeStampedModel):
     sort_order = models.PositiveIntegerField(default=0)
 
     class Meta:
+        verbose_name = "Препарат в категории"
+        verbose_name_plural = "Препараты в категориях"
         unique_together = ("category", "drug")
         ordering = ("sort_order", "id")
 

@@ -21,6 +21,8 @@ class TelegramRecipient(TimeStampedModel):
     notify_status_changes = models.BooleanField(default=True)
 
     class Meta:
+        verbose_name = "Получатель в Telegram"
+        verbose_name_plural = "Получатели в Telegram"
         # Один и тот же чат можно подключить дважды — в разные темы форума:
         # «Заказы» и «Доставка» живут в одной группе, но это разные темы.
         # Поэтому в ключ входит и номер темы.

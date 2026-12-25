@@ -562,6 +562,9 @@
       </li>
 
 
+      <li>
+        <a href="{% url 'public_site:pricing' %}">{% trans "Тарифы" %}</a>
+      </li>
       {% if not hide_partner_contacts %}
       <li>
         <a class="wb-nav-cta" href="https://wa.me/996558212040" target="_blank" rel="noopener">
@@ -602,7 +605,8 @@
       <a class="wb-drawer-link" href="{% url 'public_site:home' %}#services">⚡ {% trans "Услуги" %}</a>
       <a class="wb-drawer-link" href="{% url 'public_site:home' %}#svc-karaoke">🎤 {% trans "Развлечения" %}</a>
 
-      <a class="wb-drawer-link" href="{% url 'public_site:about' %}" style="margin-top:4px;">ℹ️ {% trans "О нас" %}</a>
+      <a class="wb-drawer-link" href="{% url 'public_site:pricing' %}" style="margin-top:4px;">💳 {% trans "Тарифы" %}</a>
+      <a class="wb-drawer-link" href="{% url 'public_site:about' %}">ℹ️ {% trans "О нас" %}</a>
       {% if not hide_partner_contacts %}
       <a class="wb-drawer-link wb-drawer-cta" href="https://wa.me/996558212040" target="_blank" rel="noopener"
          style="background:linear-gradient(135deg,#FF4D1C,#FF8A00);color:white;border-color:transparent;margin-top:4px;">
@@ -699,6 +703,7 @@
         <div class="wb-footer-col-title">{% trans "Компания" %}</div>
         <a href="{% url 'public_site:about' %}">{% trans "О нас" %}</a>
         <a href="{% url 'public_site:founder' %}">{% trans "Основатель" %}</a>
+        <a href="{% url 'public_site:pricing' %}">{% trans "Тарифы" %}</a>
         <a href="{% url 'public_site:kp_index' %}">{% trans "Предложения для бизнеса" %}</a>
         {% if not hide_partner_contacts %}<a href="https://wa.me/996558212040" target="_blank" rel="noopener">{% trans "Подключить бизнес" %}</a>{% endif %}
         <a href="{% url 'dashboard:login' %}">{% trans "Вход в кабинет" %}</a>

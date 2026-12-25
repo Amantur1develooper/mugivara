@@ -35,8 +35,8 @@ class MenuSet(TimeStampedModel):
     def __str__(self):
         return f"{self.restaurant}: {self.name}"
     class Meta:
-        verbose_name = "Меню сет"
-        verbose_name_plural = "Меню сеты"
+        verbose_name = "Меню-сет"
+        verbose_name_plural = "Меню-сеты"
         
 class Category(TimeStampedModel):
     menu_set = models.ForeignKey(MenuSet, on_delete=models.CASCADE, related_name="categories")
@@ -99,18 +99,24 @@ def _compress_photo(field, max_side=900, quality=82):
 
 
 class Item(TimeStampedModel):
-    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="items")
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE,
+                                   related_name="items",
+                                   verbose_name="Заведение")
 
-    name_ru = models.CharField(max_length=200)
-    name_ky = models.CharField(max_length=200, blank=True, default="")
-    name_en = models.CharField(max_length=200, blank=True, default="")
-    
-    description_ru = models.TextField(blank=True, default="")
-    description_ky = models.TextField(blank=True, default="")
-    description_en = models.TextField(blank=True, default="")
-    
-    photo = models.ImageField(upload_to="items/photos/", blank=True, null=True)
-    base_price = models.DecimalField(max_digits=10, decimal_places=2, default=0)
+    name_ru = models.CharField("Название", max_length=200)
+    name_ky = models.CharField("Название (кыргызча)", max_length=200,
+                               blank=True, default="")
+    name_en = models.CharField("Название (English)", max_length=200,
+                               blank=True, default="")
+
+    description_ru = models.TextField("Описание", blank=True, default="")
+    description_ky = models.TextField("Описание (кыргызча)", blank=True, default="")
+    description_en = models.TextField("Описание (English)", blank=True, default="")
+
+    photo = models.ImageField("Фото", upload_to="items/photos/",
+                              blank=True, null=True)
+    base_price = models.DecimalField("Базовая цена", max_digits=10,
+                                     decimal_places=2, default=0)
     order_count = models.PositiveIntegerField("Кол-во заказов", default=0, db_index=True)
     rating      = models.DecimalField("Рейтинг", max_digits=3, decimal_places=1, default=1.0)
 
@@ -262,8 +268,8 @@ class BranchItem(ServingWindowMixin, TimeStampedModel):
     )
 
     class Meta:
-        verbose_name = "Блюдо Филиал"
-        verbose_name_plural = "Блюды Филиал"
+        verbose_name = "Блюдо на точке (цена)"
+        verbose_name_plural = "Блюда на точках (цены)"
         unique_together = ("branch", "item")
 
     def __str__(self):

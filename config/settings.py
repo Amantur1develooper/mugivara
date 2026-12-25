@@ -359,26 +359,36 @@ JAZZMIN_SETTINGS = {
     "copyright":         "Webordo © 2025",
 
     # ── Поиск по моделям ──────────────────────────────────────────────────────
-    "search_model": ["auth.user", "core.branch", "orders.order"],
+    # Ровно одна модель: jazzmin рисует в шапке по строке поиска на
+    # каждую запись, и пять моделей превращали шапку в пять одинаковых
+    # полей с обрезанными подписями. Поиск по всем направлениям сразу
+    # живёт на своей странице — «Все заведения».
+    "search_model": ["core.restaurant"],
 
     # ── Кнопки в верхней панели ───────────────────────────────────────────────
     "topmenu_links": [
         {"name": "Главная", "url": "admin:index"},
-        {"name": "Меню (сайт)", "url": "/ru/", "new_window": True},
-        {"model": "auth.user"},
+        {"name": "Все заведения", "url": "admin_venues"},
+        {"name": "Заказы", "url": "admin:orders_order_changelist"},
+        {"name": "Сайт", "url": "/ru/", "new_window": True},
+        {"name": "Тарифы", "url": "/ru/tarify/", "new_window": True},
     ],
 
-    # ── Иконки для приложений и моделей ──────────────────────────────────────
+    # ── Иконки приложений и моделей ──────────────────────────────────────────
+    # Без иконки jazzmin рисует безликий кружок, и 26 приложений в меню
+    # становятся одинаковыми. Поэтому иконка есть у каждого приложения.
     "icons": {
-        # apps
+        # приложения
         "auth":         "fas fa-users-cog",
         "core":         "fas fa-store",
         "catalog":      "fas fa-utensils",
         "orders":       "fas fa-receipt",
         "tables":       "fas fa-chair",
-        "integrations": "fas fa-plug",
+        "integrations": "fas fa-paper-plane",
         "booking":      "fas fa-calendar-check",
         "reservations": "fas fa-bookmark",
+        "techcards":    "fas fa-scale-balanced",
+        "printing":     "fas fa-print",
         "karaoke":      "fas fa-microphone",
         "hotels":       "fas fa-hotel",
         "shops":        "fas fa-shopping-bag",
@@ -387,7 +397,15 @@ JAZZMIN_SETTINGS = {
         "legal":        "fas fa-gavel",
         "eco":          "fas fa-leaf",
         "agency":       "fas fa-briefcase",
-        # models
+        "fitness":      "fas fa-dumbbell",
+        "barbershop":   "fas fa-scissors",
+        "simracing":    "fas fa-flag-checkered",
+        "printshop":    "fas fa-copy",
+        "realestate":   "fas fa-building",
+        "autosalon":    "fas fa-car",
+        "metalwork":    "fas fa-industry",
+        "public_site":  "fas fa-globe",
+        # модели, которые открывают чаще всего
         "auth.user":                   "fas fa-user",
         "auth.group":                  "fas fa-users",
         "core.restaurant":             "fas fa-store",
@@ -395,8 +413,11 @@ JAZZMIN_SETTINGS = {
         "core.membership":             "fas fa-id-badge",
         "core.promocode":              "fas fa-tag",
         "core.banner":                 "fas fa-image",
+        "core.review":                 "fas fa-star",
+        "core.teammember":             "fas fa-user-tie",
+        "core.placecategory":          "fas fa-sitemap",
+        "core.foodcategory":           "fas fa-pepper-hot",
         "catalog.menuset":             "fas fa-book-open",
-        "catalog.category":            "fas fa-folder",
         "catalog.item":                "fas fa-hamburger",
         "catalog.branchitem":          "fas fa-dollar-sign",
         "catalog.dishconstructor":     "fas fa-puzzle-piece",
@@ -404,7 +425,33 @@ JAZZMIN_SETTINGS = {
         "orders.order":                "fas fa-shopping-cart",
         "orders.orderitem":            "fas fa-list",
         "tables.table":                "fas fa-chair",
+        "integrations.telegramrecipient": "fas fa-paper-plane",
         "karaoke.karaokeroom":         "fas fa-music",
+        "karaoke.karaokevenue":        "fas fa-microphone",
+        "shops.store":                 "fas fa-shopping-bag",
+        "shops.storebranch":           "fas fa-map-marker-alt",
+        "shops.storeproduct":          "fas fa-box",
+        "fitness.fitnessclub":         "fas fa-dumbbell",
+        "fitness.member":              "fas fa-user",
+        "fitness.membership":          "fas fa-id-card",
+        "hotels.hotel":                "fas fa-hotel",
+        "hotels.room":                 "fas fa-bed",
+        "barbershop.barbershop":       "fas fa-scissors",
+        "barbershop.appointment":      "fas fa-calendar-day",
+        "pharmacy.pharmacy":           "fas fa-pills",
+        "printshop.printcenter":       "fas fa-copy",
+        "printshop.printorder":        "fas fa-file-invoice",
+        "simracing.simracingvenue":    "fas fa-flag-checkered",
+        "autosalon.autodealership":    "fas fa-car",
+        "autosalon.car":               "fas fa-car-side",
+        "realestate.realtyagency":     "fas fa-building",
+        "realestate.apartment":        "fas fa-key",
+        "metalwork.metalcompany":      "fas fa-industry",
+        "legal.legalorg":              "fas fa-gavel",
+        "agency.agency":               "fas fa-briefcase",
+        "eco.ecoproject":              "fas fa-leaf",
+        "markets.market":              "fas fa-store-alt",
+        "public_site.surveyresponse":  "fas fa-clipboard-question",
     },
     "default_icon_parents": "fas fa-chevron-circle-right",
     "default_icon_children": "fas fa-circle",
@@ -415,20 +462,28 @@ JAZZMIN_SETTINGS = {
     # ── Боковое меню — скрываем малоиспользуемые приложения ──────────────────
     "hide_apps":   [],
     "hide_models": [],
+    # Порядок в меню = порядок секций на главной (core.admin_dashboard.
+    # APP_SECTIONS). Сначала то, ради чего админку открывают каждый день,
+    # потом направления, потом служебное. Совпадение проверяет тест
+    # core.tests.test_admin.SidebarOrderTests.
     "order_with_respect_to": [
-        "core", "catalog", "orders", "tables",
-        "integrations", "karaoke", "hotels", "booking",
-        "reservations", "shops", "pharmacy", "markets",
-        "auth", "legal", "eco", "agency",
+        # кафе, меню и заказы
+        "core", "catalog", "orders", "tables", "reservations", "booking",
+        "techcards", "printing", "integrations",
+        # направления
+        "shops", "fitness", "hotels", "barbershop", "karaoke", "pharmacy",
+        "printshop", "simracing", "autosalon", "realestate", "metalwork",
+        "legal", "agency", "eco", "markets",
+        # служебное
+        "auth", "public_site",
     ],
 
     # ── Кастомные ссылки в сайдбаре (вверху каждого приложения) ──────────────
     "custom_links": {
-        "orders": [{
-            "name":        "Новые заказы",
-            "url":         "admin:orders_order_changelist",
-            "icon":        "fas fa-fire",
-            "permissions": ["orders.view_order"],
+        "core": [{
+            "name": "Все заведения",
+            "url":  "admin_venues",
+            "icon": "fas fa-list",
         }],
     },
 
@@ -469,7 +524,10 @@ JAZZMIN_UI_TWEAKS = {
     "sidebar_nav_legacy_style":      False,
     "sidebar_nav_flat_style":        False,
     "theme":                  "flatly",      # чистая светлая тема (flatly/lumen/cosmo)
-    "dark_mode_theme":        "darkly",      # при нажатии 🌙 переключается
+    # По умолчанию светлая: остальной CSS админки написан под светлый фон,
+    # а "auto" отдавал бы пользователю с тёмной системой белый текст на
+    # белом. Переключатель в шапке при этом работает.
+    "default_theme_mode":     "light",
     "button_classes": {
         "primary":   "btn-primary",
         "secondary": "btn-secondary",

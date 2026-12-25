@@ -1,0 +1,118 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static %}
+
+{# Единый список клиентов платформы: все 16 направлений в одной таблице. #}
+
+{% block content_title %}Все заведения{% endblock %}
+
+{% block breadcrumbs %}
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="{% url 'admin:index' %}">Главная</a></li>
+    <li class="breadcrumb-item">Все заведения</li>
+  </ol>
+{% endblock %}
+
+{% block content %}
+<div class="col-12">
+
+  <div class="card wb-card">
+    <div class="card-body">
+      <form method="get" class="wb-filters">
+        <input type="search" name="q" value="{{ query }}"
+               class="wb-search" placeholder="Название или адрес в ссылке (slug)">
+        <select name="v" class="wb-select" onchange="this.form.submit()">
+          <option value="">Все направления</option>
+          {% for v in verticals %}
+            <option value="{{ v.key }}" {% if v.key == cur_vertical %}selected{% endif %}>{{ v.label }}</option>
+          {% endfor %}
+        </select>
+        <select name="status" class="wb-select" onchange="this.form.submit()">
+          {% for value, label in statuses %}
+            <option value="{{ value }}" {% if value == cur_status %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="wb-find">Найти</button>
+        {% if query or cur_vertical or cur_status %}
+          <a class="wb-reset" href="{% url 'admin_venues' %}">сбросить</a>
+        {% endif %}
+      </form>
+
+      <p class="wb-summary">
+        Найдено <b>{{ rows|length }}</b> —
+        работают {{ count_active }},
+        выключены {{ count_inactive }},
+        отключены за неоплату {{ count_suspended }}.
+      </p>
+    </div>
+  </div>
+
+  <div class="card wb-card">
+    <div class="card-body p-0">
+      {% if rows %}
+        <table class="wb-venues">
+          <thead>
+            <tr>
+              <th>Заведение</th>
+              <th>Направление</th>
+              <th>Состояние</th>
+              <th class="wb-num">Точек</th>
+              <th class="wb-num">Сотрудников</th>
+              <th>Ссылки</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in rows %}
+              <tr>
+                <td class="wb-venue-cell">
+                  {% if row.logo %}
+                    <img class="wb-venue-logo" src="{{ row.logo.url }}" alt="">
+                  {% else %}
+                    <span class="wb-venue-logo wb-venue-nologo">{{ row.name|slice:":1" }}</span>
+                  {% endif %}
+                  <span class="wb-venue-name">
+                    {% if row.admin_url %}
+                      <a href="{{ row.admin_url }}">{{ row.name }}</a>
+                    {% else %}
+                      {{ row.name }}
+                    {% endif %}
+                    <small>/{{ row.slug }}</small>
+                  </span>
+                </td>
+                <td data-label="Направление">{{ row.vertical.label }}</td>
+                <td data-label="Состояние">
+                  {% if row.state == "suspended" %}
+                    <span class="wb-state wb-state-debt">долг</span>
+                  {% elif row.state == "active" %}
+                    <span class="wb-state wb-state-on">работает</span>
+                  {% else %}
+                    <span class="wb-state wb-state-off">выключено</span>
+                  {% endif %}
+                </td>
+                <td class="wb-num" data-label="Точек">
+                  {% if row.branch_count is not None %}{{ row.branch_count }}{% else %}—{% endif %}
+                </td>
+                <td class="wb-num" data-label="Сотрудников">
+                  {% if row.staff_count is not None %}{{ row.staff_count }}{% else %}—{% endif %}
+                </td>
+                <td data-label="Ссылки" class="wb-venue-links">
+                  {% if row.admin_url %}
+                    <a href="{{ row.admin_url }}" title="Карточка в админке"><i class="fas fa-pen"></i></a>
+                  {% endif %}
+                  {% if row.public_url %}
+                    <a href="{{ row.public_url }}" target="_blank" rel="noopener" title="Страница на сайте">
+                      <i class="fas fa-arrow-up-right-from-square"></i>
+                    </a>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      {% else %}
+        <p class="wb-empty">Ничего не нашлось. Попробуйте другое слово или сбросьте фильтры.</p>
+      {% endif %}
+    </div>
+  </div>
+
+</div>
+{% endblock %}

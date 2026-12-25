@@ -39,3 +39,7 @@ class TableSession(TimeStampedModel):
 
     def __str__(self):
         return f"{self.table} ({self.status})"
+
+    class Meta:
+        verbose_name = "Сессия стола"
+        verbose_name_plural = "Сессии столов"

@@ -9,6 +9,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework_simplejwt.views import TokenRefreshView
 from api.auth_views import register_view, login_view, me_view, change_password_view
 from hotels.views import room_request_page, room_request_submit
+from core import admin_views
 
 urlpatterns = [
     path("i18n/", __import__("django.conf.urls.i18n").conf.urls.i18n.set_language, name="set_language"),
@@ -55,6 +56,10 @@ urlpatterns = [
 ]
 
 urlpatterns += i18n_patterns(
+    # Свои страницы админки — строго ДО admin.site.urls, иначе их съест
+    # catch-all самой админки. admin_view даёт вход и проверку прав.
+    path("admin/venues/", admin.site.admin_view(admin_views.venues),
+         name="admin_venues"),
     path("admin/", admin.site.urls),
 
     path("pharmacy/", include(("pharmacy.urls", "pharmacy"), namespace="pharmacy")),

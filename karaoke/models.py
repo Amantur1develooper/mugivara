@@ -46,8 +46,8 @@ class KaraokeVenue(TimeStampedModel):
     sort_order    = models.PositiveSmallIntegerField("Порядок", default=0)
 
     class Meta:
-        verbose_name        = "Каraоке-заведение"
-        verbose_name_plural = "Каraоке-заведения"
+        verbose_name        = "Караоке-заведение"
+        verbose_name_plural = "Караоке-заведения"
         ordering            = ["sort_order", "name"]
 
     def __str__(self):

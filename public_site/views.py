@@ -1823,6 +1823,19 @@ def constructor_build_page(request, branch_id: int, cx_id: int):
 
 
 
+# ── ТАРИФЫ ───────────────────────────────────────────────────────────────────
+
+def pricing(request):
+    """Страница тарифов. Цифры живут в public_site/pricing_data.py.
+
+    Отдельной страницей, а не внутри КП: КП у нас по направлениям, а цена
+    одна на всю платформу, и держать её в пятнадцати местах — верный
+    способ однажды назвать клиенту разные суммы.
+    """
+    from .pricing_data import context
+    return render(request, "public_site/pricing.html", context())
+
+
 # ── КП (коммерческие предложения по направлениям) ────────────────────────────
 
 def kp_index(request):

@@ -618,3 +618,61 @@ class HomeMapTests(TestCase):
         points = h.split("const _hmPoints = ")[1].split(";\n")[0]
         self.assertNotIn("\\ud83c", points.encode("ascii", "backslashreplace").decode())
         self.assertNotIn('"icon"', points)
+
+
+class PricingPageTests(TestCase):
+    """Страница тарифов: цифры из одного источника и ничего не потеряно."""
+
+    def setUp(self):
+        self.url = reverse("public_site:pricing")
+
+    def test_page_opens(self):
+        r = self.client.get(self.url)
+        self.assertEqual(r.status_code, 200)
+        self.assertTemplateUsed(r, "public_site/pricing.html")
+
+    def test_all_tiers_are_shown(self):
+        from public_site.pricing_data import TIERS
+        h = self.client.get(self.url).content.decode()
+        for t in TIERS:
+            with self.subTest(tier=t["name"]):
+                self.assertIn(t["name"], h)
+                self.assertIn(f'{t["price"]:,}'.replace(",", " "), h.replace(" ", " "))
+
+    def test_fitness_price_is_five_thousand(self):
+        from public_site.pricing_data import FITNESS
+        self.assertEqual(FITNESS["price"], 5000)
+        h = self.client.get(self.url).content.decode()
+        self.assertIn("Фитнес-клуб", h)
+
+    def test_every_module_and_onetime_row_is_rendered(self):
+        from public_site.pricing_data import MODULES, ONETIME, SUPPORT
+        h = self.client.get(self.url).content.decode()
+        for row in list(MODULES) + list(ONETIME) + list(SUPPORT):
+            with self.subTest(row=row["name"]):
+                self.assertIn(row["name"], h)
+
+    def test_example_totals_are_computed_not_typed(self):
+        """Итог складывается из строк — разойтись с прайсом он не может."""
+        from public_site.pricing_data import context
+        for ex in context()["examples"]:
+            with self.subTest(example=ex["name"]):
+                self.assertEqual(ex["total"], sum(r[1] for r in ex["rows"]))
+
+    def test_known_totals(self):
+        from public_site.pricing_data import context
+        totals = {ex["name"]: ex["total"] for ex in context()["examples"]}
+        self.assertEqual(totals["Доставка без зала"], 1200)
+        self.assertEqual(totals["Кафе с залом"], 3200)
+        self.assertEqual(totals["Сеть из трёх кофеен"], 11200)
+
+    def test_links_from_header_and_footer(self):
+        h = self.client.get(reverse("public_site:home")).content.decode()
+        self.assertIn(self.url, h)
+
+    def test_no_emoji_in_the_price_blocks(self):
+        """Значки на странице цен нарисованы, а не эмодзи."""
+        import re
+        h = self.client.get(self.url).content.decode()
+        body = h.split('class="pr-wrap', 1)[1].split("</div>\n</div>")[0]
+        self.assertEqual(re.findall(r"[\U0001F300-\U0001FAFF]", body), [])

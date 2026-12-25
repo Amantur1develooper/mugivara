@@ -6,7 +6,11 @@ from django.urls import path
 from django import forms
 from django.contrib.admin.widgets import AutocompleteSelect
 from django.db import transaction
+from django.db.models import Count, Q
+from django.urls import reverse
+from django.utils import timezone
 from django.utils.html import format_html
+from datetime import timedelta
 from .models import Restaurant, Branch, Membership, PromoCode, Banner, PlaceCategory, Review, TeamMember, FoodCategory
 from catalog.models import MenuSet, Item, BranchMenuSet, BranchItem
 from catalog.models import BranchItem as CatalogBranchItem
@@ -95,6 +99,27 @@ class BranchItemInline(admin.TabularInline):
 
 
 
+class TelegramConnectedFilter(admin.SimpleListFilter):
+    """Фильтр «филиалы без Telegram».
+
+    Нужен, чтобы ссылка с главной («33 филиала без Telegram») вела не на
+    весь список из полусотни точек, а ровно на те, у которых проблема.
+    """
+    title = "Telegram"
+    parameter_name = "tg"
+
+    def lookups(self, request, model_admin):
+        return (("no", "Нет получателей — заказы не дойдут"),
+                ("yes", "Подключён"))
+
+    def queryset(self, request, queryset):
+        if self.value() == "no":
+            return queryset.filter(tg_count=0)
+        if self.value() == "yes":
+            return queryset.filter(tg_count__gt=0)
+        return queryset
+
+
 @admin.action(description="Синхронизировать меню (создать категории/блюда/связи)")
 def sync_menu_action(modeladmin, request, queryset):
     for branch in queryset:
@@ -111,10 +136,11 @@ def sync_menu_action(modeladmin, request, queryset):
 @admin.register(Branch)
 class BranchAdmin(admin.ModelAdmin):
     list_display = (
-        "id", "restaurant", "name_ru", "is_active",
+        "id", "restaurant", "name_ru", "is_active", "telegram",
         "delivery_enabled", "min_order_amount", "delivery_fee",
     )
-    list_filter         = ("restaurant", "is_active", "delivery_enabled")
+    list_filter         = (TelegramConnectedFilter, "restaurant", "is_active",
+                           "delivery_enabled")
     list_select_related = ("restaurant",)
     list_per_page       = 30
     save_on_top         = True
@@ -124,6 +150,21 @@ class BranchAdmin(admin.ModelAdmin):
     readonly_fields     = ("created_at", "updated_at")
 
     change_form_template = "admin/core/branch/change_form.html"
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            tg_count=Count("tg_recipients",
+                           filter=Q(tg_recipients__is_active=True),
+                           distinct=True),
+        )
+
+    @admin.display(description="Telegram", ordering="tg_count")
+    def telegram(self, obj):
+        # Филиал без активного получателя просто не узнает о заказе, а
+        # снаружи это выглядит как «сайт не работает». Поэтому красным.
+        if obj.tg_count:
+            return format_html('<span style="color:#2b7a4b">{}</span>', obj.tg_count)
+        return format_html('<b style="color:#c0392b">{}</b>', "нет")
 
     fieldsets = (
         ("Основное", {"fields": (
@@ -336,16 +377,42 @@ class FoodCategoryAdmin(admin.ModelAdmin):
 
 @admin.register(Restaurant)
 class RestaurantAdmin(admin.ModelAdmin):
-    list_display  = ("id", "name_ru", "slug", "place_category", "cuisines",
-                     "rating", "is_active", "is_suspended")
-    # is_suspended правится прямо в списке: отключить и включить за
-    # неоплату нужно быстро, заходить в карточку ради одной галочки долго.
-    list_editable = ("rating", "is_suspended")
+    # Список заведений — главная рабочая таблица платформы, поэтому в ней
+    # сразу видно не только название, но и живёт ли клиент: сколько у него
+    # точек и сколько заказов прошло за неделю. Заведение с тремя точками
+    # и нулём заказов — это тот, кому надо звонить.
+    list_display  = ("name_ru", "slug", "place_category", "cuisines",
+                     "branch_count", "orders_week", "rating",
+                     "is_active", "is_suspended", "site_link")
+    list_display_links = ("name_ru",)
+    # Правится прямо в списке: отключить и включить за неоплату нужно
+    # быстро, заходить в карточку ради одной галочки долго.
+    list_editable = ("rating", "is_active", "is_suspended")
     search_fields = ("name_ru", "slug")
     list_filter   = ("is_active", "is_suspended", "place_category", "food_categories")
     ordering      = ("-rating",)
+    list_per_page = 50
     filter_horizontal = ("food_categories",)
     actions       = ("suspend_for_debt", "unsuspend")
+
+    @admin.display(description="Точек", ordering="branch_count")
+    def branch_count(self, obj):
+        return obj.branch_count
+
+    @admin.display(description="Заказов за 7 дней", ordering="orders_week")
+    def orders_week(self, obj):
+        # format_html без аргументов в Django 6 кидает TypeError, поэтому
+        # текст всегда передаётся параметром, даже когда он постоянный.
+        if not obj.orders_week:
+            return format_html('<span style="color:#c0392b">{}</span>', 0)
+        return obj.orders_week
+
+    @admin.display(description="Сайт")
+    def site_link(self, obj):
+        if not obj.slug:
+            return "—"
+        url = reverse("public_site:restaurant_detail", kwargs={"slug": obj.slug})
+        return format_html('<a href="{}" target="_blank" rel="noopener">открыть</a>', url)
 
     @admin.action(description="Отключить за неоплату")
     def suspend_for_debt(self, request, queryset):
@@ -377,7 +444,19 @@ class RestaurantAdmin(admin.ModelAdmin):
             Restaurant.objects.filter(pk=obj.pk).update(food_categories_auto=False)
 
     def get_queryset(self, request):
-        return super().get_queryset(request).prefetch_related("food_categories")
+        # distinct=True обязателен: два Count по разным обратным связям в
+        # одном запросе иначе перемножают строки джойна и дают чушь.
+        week_ago = timezone.localdate() - timedelta(days=6)
+        return (super().get_queryset(request)
+                .prefetch_related("food_categories")
+                .annotate(
+                    branch_count=Count("branches", distinct=True),
+                    orders_week=Count(
+                        "branches__orders",
+                        filter=Q(branches__orders__created_at__date__gte=week_ago),
+                        distinct=True,
+                    ),
+                ))
 
     fieldsets = (
         (None, {"fields": (

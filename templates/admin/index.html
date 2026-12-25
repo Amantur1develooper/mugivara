@@ -1,0 +1,224 @@
+{% extends "admin/base_site.html" %}
+{% load i18n static jazzmin webordo_admin %}
+{% get_jazzmin_ui_tweaks as jazzmin_ui %}
+
+{# Главная админки Webordo. Вместо стены из 26 приложений по алфавиту — #}
+{# цифры платформы, список поломок и разделы, сложенные по смыслу. #}
+
+{% block bodyclass %}{{ block.super }} dashboard{% endblock %}
+
+{% block content_title %}Панель управления{% endblock %}
+
+{% block breadcrumbs %}{% endblock %}
+
+{% block content %}
+{% webordo_stats as st %}
+{% webordo_attention as attention %}
+{% webordo_verticals as verticals %}
+
+{# ── Цифры платформы ──────────────────────────────────────────────────── #}
+<div class="col-12">
+  <div class="wb-tiles">
+
+    <a class="wb-tile" href="{% url 'admin_venues' %}">
+      <span class="wb-tile-icon"><i class="fas fa-store"></i></span>
+      <span class="wb-tile-num">{{ st.venues_total }}</span>
+      <span class="wb-tile-label">Заведений</span>
+      <span class="wb-tile-sub">работают {{ st.venues_active }}{% if st.venues_suspended %} · долг {{ st.venues_suspended }}{% endif %}</span>
+    </a>
+
+    <a class="wb-tile" href="{% url 'admin:core_branch_changelist' %}">
+      <span class="wb-tile-icon"><i class="fas fa-map-marker-alt"></i></span>
+      <span class="wb-tile-num">{{ st.branches }}</span>
+      <span class="wb-tile-label">Точек</span>
+      <span class="wb-tile-sub">филиалы всех направлений</span>
+    </a>
+
+    <a class="wb-tile" href="{% url 'admin:orders_order_changelist' %}">
+      <span class="wb-tile-icon"><i class="fas fa-receipt"></i></span>
+      <span class="wb-tile-num">{{ st.orders_today }}</span>
+      <span class="wb-tile-label">Заказов сегодня</span>
+      <span class="wb-tile-sub">за 7 дней {{ st.orders_week }}</span>
+    </a>
+
+    <a class="wb-tile" href="{% url 'admin:orders_order_changelist' %}?status__exact=closed">
+      <span class="wb-tile-icon"><i class="fas fa-coins"></i></span>
+      <span class="wb-tile-num">{{ st.revenue_today|floatformat:0|som }}</span>
+      <span class="wb-tile-label">Выручка сегодня</span>
+      <span class="wb-tile-sub">сом, по закрытым заказам</span>
+    </a>
+
+    <a class="wb-tile" href="{% url 'admin:catalog_item_changelist' %}">
+      <span class="wb-tile-icon"><i class="fas fa-utensils"></i></span>
+      <span class="wb-tile-num">{{ st.catalog_items|som }}</span>
+      <span class="wb-tile-label">Позиций</span>
+      <span class="wb-tile-sub">блюда и товары</span>
+    </a>
+
+    <a class="wb-tile" href="{% url 'admin:auth_user_changelist' %}">
+      <span class="wb-tile-icon"><i class="fas fa-users"></i></span>
+      <span class="wb-tile-num">{{ st.users }}</span>
+      <span class="wb-tile-label">Пользователей</span>
+      <span class="wb-tile-sub">с доступом в админку {{ st.staff_users }}</span>
+    </a>
+
+  </div>
+</div>
+
+{# ── Требует внимания и быстрые действия ──────────────────────────────── #}
+<div class="col-lg-8 col-12">
+  <div class="card wb-card wb-stretch">
+    <div class="card-header wb-card-header">
+      <h5 class="m-0"><i class="fas fa-triangle-exclamation"></i> Требует внимания</h5>
+    </div>
+    <div class="card-body p-0">
+      {% if attention %}
+        <ul class="wb-attention">
+          {% for row in attention %}
+            <li class="wb-attention-row wb-{{ row.level }}">
+              <a href="{{ row.url }}">
+                <span class="wb-attention-count">{{ row.count }}</span>
+                <span class="wb-attention-text">
+                  <b>{{ row.title }}</b>
+                  <small>{{ row.hint }}</small>
+                </span>
+                <i class="fas fa-chevron-right wb-attention-go"></i>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="wb-allgood">
+          <i class="fas fa-circle-check"></i>
+          Всё в порядке: долгов нет, заказы разбираются, филиалы на связи.
+        </p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="col-lg-4 col-12">
+  <div class="card wb-card">
+    <div class="card-header wb-card-header">
+      <h5 class="m-0"><i class="fas fa-bolt"></i> Частые действия</h5>
+    </div>
+    <div class="card-body">
+      <div class="wb-actions">
+        <a class="wb-action wb-action-main" href="{% url 'admin_venues' %}">
+          <i class="fas fa-list"></i> Все заведения
+        </a>
+        <a class="wb-action" href="{% url 'admin:core_restaurant_add' %}">
+          <i class="fas fa-plus"></i> Новое заведение
+        </a>
+        <a class="wb-action" href="{% url 'admin:core_branch_add' %}">
+          <i class="fas fa-plus"></i> Новый филиал
+        </a>
+        <a class="wb-action" href="{% url 'admin:auth_user_add' %}">
+          <i class="fas fa-user-plus"></i> Новый пользователь
+        </a>
+        <a class="wb-action" href="/ru/tarify/" target="_blank" rel="noopener">
+          <i class="fas fa-tags"></i> Тарифы на сайте
+        </a>
+        <a class="wb-action" href="/ru/" target="_blank" rel="noopener">
+          <i class="fas fa-arrow-up-right-from-square"></i> Открыть сайт
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# ── Направления ──────────────────────────────────────────────────────── #}
+{% if verticals %}
+<div class="col-12">
+  <div class="card wb-card">
+    <div class="card-header wb-card-header">
+      <h5 class="m-0"><i class="fas fa-layer-group"></i> Направления</h5>
+      <a class="wb-card-link" href="{% url 'admin_venues' %}">весь список</a>
+    </div>
+    <div class="card-body">
+      <div class="wb-verticals">
+        {% for row in verticals %}
+          <a class="wb-vertical" href="{% url 'admin_venues' %}?v={{ row.vertical.key }}">
+            <span class="wb-vertical-num">{{ row.total }}</span>
+            <span class="wb-vertical-name">{{ row.vertical.label }}</span>
+            {% if row.active != row.total %}
+              <span class="wb-vertical-sub">работают {{ row.active }}</span>
+            {% endif %}
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+{# ── Разделы админки ──────────────────────────────────────────────────── #}
+<div class="col-lg-9 col-12">
+  {% get_side_menu using="app_list" as dashboard_list %}
+  {% webordo_sections dashboard_list as sections %}
+  {% for section in sections %}
+    <h4 class="wb-section-title">{{ section.title }}</h4>
+    <div class="wb-apps">
+      {% for app in section.apps %}
+        <div class="card wb-card wb-app">
+          <div class="card-header wb-card-header">
+            <h5 class="m-0">
+              {% if app.icon %}<i class="{{ app.icon }}"></i> {% endif %}{{ app.name }}
+            </h5>
+          </div>
+          <div class="card-body p-0">
+            <ul class="wb-models">
+              {% for model in app.models %}
+                <li>
+                  {% if model.url %}
+                    <a href="{{ model.url }}">{{ model.name }}</a>
+                  {% else %}
+                    <span>{{ model.name }}</span>
+                  {% endif %}
+                  {% if model.add_url %}
+                    <a class="wb-model-add" href="{{ model.add_url }}" title="Добавить">
+                      <i class="fas fa-plus"></i>
+                    </a>
+                  {% endif %}
+                </li>
+              {% endfor %}
+            </ul>
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>
+
+{# ── Последние действия ───────────────────────────────────────────────── #}
+<div class="col-lg-3 col-12">
+  <div class="card wb-card">
+    <div class="card-header wb-card-header">
+      <h5 class="m-0"><i class="fas fa-clock-rotate-left"></i> Последние правки</h5>
+    </div>
+    <div class="card-body p-0">
+      {% load log %}
+      {% get_admin_log 12 as admin_log for_user user %}
+      {% if not admin_log %}
+        <p class="wb-empty">Пока ничего не меняли.</p>
+      {% else %}
+        <ul class="wb-log">
+          {% for entry in admin_log %}
+            <li class="wb-log-row">
+              <span class="wb-log-mark wb-log-{% if entry.is_deletion %}del{% elif entry.is_addition %}add{% else %}chg{% endif %}"></span>
+              <span class="wb-log-body">
+                {% if entry.is_deletion or not entry.get_admin_url %}
+                  <b>{{ entry.object_repr }}</b>
+                {% else %}
+                  <a href="{{ entry.get_admin_url }}">{{ entry.object_repr }}</a>
+                {% endif %}
+                <small>{{ entry.model }} · {{ entry.action_time|timesince }} назад</small>
+              </span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

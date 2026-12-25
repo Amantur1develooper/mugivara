@@ -11,19 +11,40 @@
 }
 
 /* ── Топбар / навбар ─────────────────────────────────────────────────────── */
+/* .app-header и .app-sidebar — классы jazzmin 3; .main-header и
+   .main-sidebar остались от второй версии. Когда проект обновился до
+   третьей, стили перестали попадать в цель: шапка стала белой, а класс
+   navbar-dark на ней остался — и верхнее меню («Все заведения»,
+   «Заказы», «Сайт») превратилось в белый текст на белом фоне. Поэтому
+   перечислены оба набора имён. */
+.app-header.navbar,
+.app-header,
 .main-header.navbar,
 .main-header {
   background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%) !important;
   border-bottom: 2px solid var(--brand) !important;
 }
+.app-header .navbar-brand,
 .main-header .navbar-brand {
   font-weight: 800;
   letter-spacing: -.5px;
   color: #fff !important;
 }
+.app-header .navbar-brand b,
 .main-header .navbar-brand b { color: var(--brand) !important; }
 
+/* Ссылки верхнего меню и иконки в шапке — светлые поверх тёмного фона. */
+.app-header .navbar-nav .nav-link,
+.main-header .navbar-nav .nav-link {
+  color: rgba(255, 255, 255, .85) !important;
+  font-weight: 600;
+}
+.app-header .navbar-nav .nav-link:hover,
+.main-header .navbar-nav .nav-link:hover { color: var(--brand) !important; }
+
 /* ── Боковое меню ─────────────────────────────────────────────────────────── */
+.app-sidebar,
+.app-sidebar.bg-body-secondary,
 .main-sidebar,
 .main-sidebar .sidebar {
   background: #111827 !important;
@@ -164,4 +185,416 @@ a:not(.btn):not(.nav-link):not(.navbar-brand):hover { color: var(--brand-dark); 
 
   /* пагинация — компактная */
   .paginator { font-size: 13px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ГЛАВНАЯ АДМИНКИ И РЕЕСТР ЗАВЕДЕНИЙ  (префикс .wb-)
+   Свои классы, а не бутстраповские: шаблон главной переписан целиком,
+   и подгонять его под сетку AdminLTE дороже, чем задать свою.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Токены дашборда ─────────────────────────────────────────────────────── */
+/* Цвета заданы переменными, потому что у jazzmin есть переключатель
+   светлой и тёмной темы: без токенов тёмная тема получает белые
+   карточки на тёмном фоне, то есть белый текст на белом. */
+:root {
+  --wb-surface:     #ffffff;
+  --wb-surface-2:   #fafafc;
+  --wb-border:      #e6e6ec;
+  --wb-border-soft: #f4f4f8;
+  --wb-text:        #1a1a24;
+  --wb-muted:       #8b8b99;
+  --wb-hover:       #fafafc;
+}
+[data-bs-theme="dark"] {
+  --wb-surface:     #1b1b22;
+  --wb-surface-2:   #22222b;
+  --wb-border:      #2e2e38;
+  --wb-border-soft: #26262e;
+  --wb-text:        #f4f4f6;
+  --wb-muted:       #9b9ba6;
+  --wb-hover:       #22222b;
+}
+
+.wb-card {
+  border: 1px solid var(--wb-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 2px rgba(16, 16, 24, .04);
+  margin-bottom: 18px;
+  overflow: hidden;
+}
+/* Шапки карточек на главной — светлые. Общий градиент из .module h2
+   на дашборде превращает страницу в оранжевую стену. */
+.wb-card > .wb-card-header {
+  background: var(--wb-surface-2) !important;
+  color: var(--wb-text) !important;
+  border-bottom: 1px solid var(--wb-border);
+  border-radius: 0 !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+}
+.wb-card > .wb-card-header h5 {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.1px;
+}
+.wb-card > .wb-card-header h5 i { color: var(--brand); margin-right: 6px; }
+.wb-card-link { font-size: 12px; font-weight: 600; }
+/* Левая карточка тянется до высоты правой: иначе под коротким списком
+   «Требует внимания» зияет пустая полоса в треть экрана. */
+.wb-stretch { height: calc(100% - 18px); }
+
+/* ── Плитки с цифрами ────────────────────────────────────────────────────── */
+.wb-tiles {
+  display: grid;
+  /* 150px — чтобы шесть плиток встали в один ряд на ноутбуке и не
+     переносили одинокую шестую на вторую строку. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.wb-tile {
+  display: block;
+  position: relative;
+  background: var(--wb-surface);
+  border: 1px solid var(--wb-border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  color: var(--wb-text) !important;
+  text-decoration: none !important;
+  transition: border-color .15s, transform .15s, box-shadow .15s;
+}
+.wb-tile:hover {
+  border-color: var(--brand);
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px rgba(255, 77, 28, .12);
+}
+.wb-tile-icon {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  font-size: 18px;
+  color: var(--brand);
+  opacity: .5;
+}
+.wb-tile-num {
+  display: block;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -1px;
+  font-variant-numeric: tabular-nums;
+}
+.wb-tile-label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 2px;
+}
+.wb-tile-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--wb-muted);
+  margin-top: 4px;
+}
+
+/* ── Требует внимания ────────────────────────────────────────────────────── */
+.wb-attention { list-style: none; margin: 0; padding: 0; }
+.wb-attention-row + .wb-attention-row { border-top: 1px solid var(--wb-border-soft); }
+.wb-attention-row > a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+  color: var(--wb-text) !important;
+  text-decoration: none !important;
+}
+.wb-attention-row > a:hover { background: var(--wb-surface-2); }
+.wb-attention-count {
+  flex: 0 0 auto;
+  min-width: 40px;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+.wb-danger  .wb-attention-count { background: #fdecea; color: #c0392b; }
+.wb-warning .wb-attention-count { background: #fff4e5; color: #b26a00; }
+.wb-info    .wb-attention-count { background: #eef2fb; color: #3b5bdb; }
+.wb-attention-text { flex: 1 1 auto; min-width: 0; }
+.wb-attention-text b { display: block; font-size: 14px; font-weight: 700; }
+.wb-attention-text small { display: block; color: var(--wb-muted); font-size: 12px; }
+.wb-attention-go { color: var(--wb-muted); font-size: 12px; }
+.wb-allgood {
+  margin: 0;
+  padding: 18px 16px;
+  color: #2b7a4b;
+  font-weight: 600;
+}
+.wb-allgood i { margin-right: 6px; }
+
+/* ── Частые действия ─────────────────────────────────────────────────────── */
+.wb-actions { display: flex; flex-direction: column; gap: 8px; }
+.wb-action {
+  display: block;
+  padding: 9px 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wb-text) !important;
+  text-decoration: none !important;
+  transition: border-color .15s, background .15s;
+}
+.wb-action i { width: 16px; margin-right: 6px; color: var(--brand); }
+.wb-action:hover { border-color: var(--brand); background: var(--brand-pale); }
+.wb-action-main {
+  background: linear-gradient(135deg, var(--brand), #FF6B3D);
+  border-color: var(--brand);
+  color: #fff !important;
+}
+.wb-action-main i { color: #fff; }
+.wb-action-main:hover { background: var(--brand-dark); color: #fff !important; }
+
+/* ── Направления ─────────────────────────────────────────────────────────── */
+.wb-verticals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+.wb-vertical {
+  display: block;
+  padding: 12px 14px;
+  border: 1px solid var(--wb-border);
+  border-radius: 12px;
+  color: var(--wb-text) !important;
+  text-decoration: none !important;
+  transition: border-color .15s, background .15s;
+}
+.wb-vertical:hover { border-color: var(--brand); background: var(--brand-pale); }
+.wb-vertical-num {
+  display: block;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.wb-vertical-name { display: block; font-size: 13px; font-weight: 600; }
+.wb-vertical-sub { display: block; font-size: 11px; color: var(--wb-muted); }
+
+/* ── Разделы админки ─────────────────────────────────────────────────────── */
+.wb-section-title {
+  font-size: 12px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--wb-muted);
+  margin: 10px 0 12px;
+}
+.wb-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.wb-app { margin-bottom: 0; }
+.wb-models { list-style: none; margin: 0; padding: 0; }
+.wb-models li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 14px;
+  font-size: 13px;
+}
+.wb-models li + li { border-top: 1px solid var(--wb-border-soft); }
+.wb-models li:hover { background: var(--wb-surface-2); }
+.wb-model-add {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  line-height: 22px;
+  text-align: center;
+  border-radius: 7px;
+  font-size: 10px;
+  background: var(--brand-pale);
+  color: var(--brand) !important;
+}
+.wb-model-add:hover { background: var(--brand); color: #fff !important; }
+
+/* ── Последние правки ────────────────────────────────────────────────────── */
+.wb-log { list-style: none; margin: 0; padding: 0; }
+.wb-log-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 14px;
+  font-size: 13px;
+}
+.wb-log-row + .wb-log-row { border-top: 1px solid var(--wb-border-soft); }
+.wb-log-mark {
+  flex: 0 0 auto;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+}
+.wb-log-add { background: #2b7a4b; }
+.wb-log-chg { background: #b26a00; }
+.wb-log-del { background: #c0392b; }
+.wb-log-body { min-width: 0; }
+.wb-log-body small { display: block; color: var(--wb-muted); font-size: 11px; }
+.wb-empty { margin: 0; padding: 18px 16px; color: var(--wb-muted); }
+
+/* ── Реестр заведений ────────────────────────────────────────────────────── */
+.wb-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* width: auto обязателен: базовый CSS админки задаёт полям ширину 100%,
+   и без этого поиск и оба селекта встают друг под другом в столбик. */
+.wb-search {
+  flex: 2 1 240px;
+  width: auto;
+  min-width: 0;
+  padding: 9px 14px;
+  border: 1px solid var(--wb-border);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.wb-search:focus { outline: none; border-color: var(--brand); }
+.wb-select {
+  flex: 0 1 220px;
+  width: auto;
+  padding: 9px 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 10px;
+  font-size: 13px;
+  background: var(--wb-surface);
+}
+.wb-find {
+  flex: 0 0 auto;
+  padding: 9px 20px;
+  border: 0;
+  border-radius: 10px;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, var(--brand), #FF6B3D);
+}
+.wb-reset { font-size: 12px; }
+.wb-summary { margin: 12px 0 0; font-size: 13px; color: var(--wb-muted); }
+
+.wb-venues { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wb-venues thead th {
+  background: var(--wb-surface-2);
+  border-bottom: 1px solid var(--wb-border);
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+  color: var(--wb-muted);
+}
+.wb-venues tbody td { padding: 10px 14px; border-bottom: 1px solid var(--wb-border-soft); }
+.wb-venues tbody tr:hover { background: var(--brand-pale); }
+.wb-venues .wb-num { text-align: right; font-variant-numeric: tabular-nums; }
+.wb-venue-cell { display: flex; align-items: center; gap: 10px; }
+.wb-venue-logo {
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--wb-border-soft);
+}
+.wb-venue-nologo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: var(--wb-muted);
+  text-transform: uppercase;
+}
+.wb-venue-name { min-width: 0; font-weight: 600; }
+.wb-venue-name small { display: block; color: var(--wb-muted); font-weight: 400; font-size: 11px; }
+.wb-venue-links a {
+  display: inline-block;
+  width: 26px;
+  height: 26px;
+  line-height: 26px;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--wb-border-soft);
+  color: var(--wb-muted) !important;
+  font-size: 11px;
+  margin-right: 4px;
+}
+.wb-venue-links a:hover { background: var(--brand); color: #fff !important; }
+.wb-state {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.wb-state-on   { background: #e8f6ed; color: #2b7a4b; }
+.wb-state-off  { background: var(--wb-border-soft); color: #70707f; }
+.wb-state-debt { background: #fdecea; color: #c0392b; }
+
+/* ── Мобильная версия дашборда и реестра ─────────────────────────────────── */
+@media (max-width: 767.98px) {
+  .wb-tiles { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .wb-tile { padding: 12px 14px; }
+  .wb-tile-num { font-size: 24px; }
+  .wb-tile-icon { display: none; }
+  .wb-verticals { grid-template-columns: repeat(2, 1fr); }
+  .wb-apps { grid-template-columns: 1fr; }
+
+  /* Таблица реестра разворачивается в карточки: на телефоне главное —
+     название и состояние, а не возможность проскроллить шесть колонок. */
+  .wb-venues thead { display: none; }
+  .wb-venues, .wb-venues tbody, .wb-venues tr, .wb-venues td { display: block; width: 100%; }
+  .wb-venues tbody tr {
+    border: 1px solid var(--wb-border);
+    border-radius: 12px;
+    margin: 10px;
+    width: auto;
+    padding: 4px 0;
+  }
+  .wb-venues tbody td { border: 0; padding: 5px 12px; }
+  /* Логотип рядом с названием, а не над ним: td выше стал блочным. */
+  .wb-venues .wb-venue-cell { display: flex; }
+  .wb-venues tbody td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--wb-muted);
+    font-size: 11px;
+  }
+  .wb-venues .wb-num { text-align: left; }
+}
+
+/* ── Тёмная тема: плашки и цветные подложки ──────────────────────────────── */
+[data-bs-theme="dark"] .wb-danger  .wb-attention-count,
+[data-bs-theme="dark"] .wb-state-debt { background: rgba(192, 57, 43, .18); color: #ff8a7a; }
+[data-bs-theme="dark"] .wb-warning .wb-attention-count { background: rgba(178, 106, 0, .18); color: #ffc46b; }
+[data-bs-theme="dark"] .wb-info    .wb-attention-count { background: rgba(59, 91, 219, .18); color: #9db2ff; }
+[data-bs-theme="dark"] .wb-state-on  { background: rgba(43, 122, 75, .18); color: #7fd6a0; }
+[data-bs-theme="dark"] .wb-state-off { background: rgba(255, 255, 255, .07); color: var(--wb-muted); }
+[data-bs-theme="dark"] .wb-allgood   { color: #7fd6a0; }
+[data-bs-theme="dark"] .wb-venue-links a { background: rgba(255, 255, 255, .07); color: var(--wb-muted) !important; }
+[data-bs-theme="dark"] .wb-search,
+[data-bs-theme="dark"] .wb-select { background: var(--wb-surface); color: var(--wb-text); }
+
+/* Списки объектов в тёмной теме: шапка таблицы была задана светлой
+   задолго до дашборда, и на тёмном фоне читалась как белая полоса. */
+[data-bs-theme="dark"] #result_list th a,
+[data-bs-theme="dark"] #result_list th {
+  background: var(--wb-surface-2);
+  color: var(--wb-muted);
+}
+[data-bs-theme="dark"] .inline-group .module h3 {
+  background: var(--wb-surface-2);
+  color: var(--wb-text);
 }
